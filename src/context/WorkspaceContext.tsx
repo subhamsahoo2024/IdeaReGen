@@ -19,6 +19,8 @@ import type {
 } from "../types";
 import * as api from "../services/api";
 import { toast } from "../components/ui/Toast";
+import { save } from "@tauri-apps/plugin-dialog";
+import { writeFile } from "@tauri-apps/plugin-fs";
 
 // ─── Normalization Helpers ───────────────────────────────────────────────────
 
@@ -305,7 +307,7 @@ interface WorkspaceContextValue {
   handleDeleteArtifact: (artifactId: string) => Promise<void>;
   handleSendMessage: (content: string) => Promise<void>;
   handleGenerateDoc: (config: GenerateDocForm & { title?: string }) => Promise<void>;
-  handleDownloadDoc: (docId: string, fileName?: string) => void;
+  handleDownloadDoc: (arg1: string, arg2?: string, arg3?: string) => Promise<void>;
   handleRenameProject: (id: string, newTitle: string) => Promise<void>;
 
   // Backwards-Compatible Aliases
@@ -822,29 +824,73 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   );
 
   /**
-   * 8. File Download Handling in Desktop Shell (Programmatic <a> .click())
+   * 8. Native Desktop File Saving (Tauri "Save As..." Dialog)
    */
   const handleDownloadDoc = useCallback(
-    (docId: string, fileName?: string) => {
-      if (!activeProject) return;
+    async (arg1: string, arg2?: string, arg3?: string) => {
+      // Support both handleDownloadDoc(docId, fileName) and handleDownloadDoc(projectId, docId, fileName)
+      let pId = activeProject?.id || "";
+      let docId = arg1;
+      let fileName = arg2 || `document_${docId}.pdf`;
 
-      const pId = activeProject.id;
-      const downloadUrl = api.getDownloadUrl(pId, docId);
-      const downloadName = fileName || `document_${docId}.pdf`;
+      if (arg3 !== undefined) {
+        pId = arg1;
+        docId = arg2 || "";
+        fileName = arg3;
+      }
 
-      // Create an anchor element with href and download attributes
-      const link = document.createElement("a");
-      link.href = downloadUrl;
-      link.download = downloadName;
-      link.target = "_blank";
-      link.rel = "noopener noreferrer";
+      if (!pId || !docId) {
+        toast.error("Invalid document or project ID for download");
+        return;
+      }
 
-      // Programmatically trigger .click() directly in desktop shell
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
+      try {
+        // 1. Fetch binary data from backend
+        const url = api.getDownloadUrl(pId, docId);
+        const response = await fetch(url);
+        if (!response.ok) {
+          throw new Error(`Failed to fetch file from backend (${response.status})`);
+        }
+        const arrayBuffer = await response.arrayBuffer();
+        const uint8Array = new Uint8Array(arrayBuffer);
 
-      toast.success(`Download started: ${downloadName}`);
+        // 2. Open native OS Save Dialog
+        const suggestedExtension = fileName.split(".").pop() || "pdf";
+        const filePath = await save({
+          defaultPath: fileName,
+          filters: [
+            {
+              name: suggestedExtension.toUpperCase(),
+              extensions: [suggestedExtension],
+            },
+          ],
+        });
+
+        // If user canceled the dialog
+        if (!filePath) return;
+
+        // 3. Write directly to the chosen disk location
+        await writeFile(filePath, uint8Array);
+        toast.success(`File saved successfully to: ${filePath}`);
+      } catch (error: any) {
+        console.error("Native save error:", error);
+
+        // Fallback to web browser anchor download if native dialog/fs is unavailable
+        try {
+          const url = api.getDownloadUrl(pId, docId);
+          const link = document.createElement("a");
+          link.href = url;
+          link.download = fileName;
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+          toast.success(`Download started: ${fileName}`);
+        } catch {
+          toast.error("Failed to save file.");
+        }
+      }
     },
     [activeProject]
   );
@@ -949,10 +995,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const downloadDocument = useCallback(
     async (doc: GeneratedDocument, format: "pdf" | "docx") => {
       const fileName = `${doc.title}.${format}`;
-      handleDownloadDoc(doc.id, fileName);
-      await new Promise((res) => setTimeout(res, 800));
+      const pId = doc.projectId || doc.project_id || activeProject?.id || "";
+      await handleDownloadDoc(pId, doc.id, fileName);
     },
-    [handleDownloadDoc]
+    [handleDownloadDoc, activeProject]
   );
 
   const renameProject = useCallback(

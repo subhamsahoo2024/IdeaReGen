@@ -1,0 +1,113 @@
+import uuid
+from datetime import datetime, timezone
+from typing import List, Optional
+
+from sqlalchemy import (
+    String,
+    Text,
+    Integer,
+    DateTime,
+    ForeignKey,
+)
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.db.database import Base
+
+
+def utc_now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def generate_uuid() -> str:
+    return str(uuid.uuid4())
+
+
+class Project(Base):
+    __tablename__ = "projects"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    title: Mapped[str] = mapped_column(String(255), nullable=False)
+    description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    target_type: Mapped[str] = mapped_column(String(20), nullable=False, default="report")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, onupdate=utc_now
+    )
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="active")
+
+    # Cascading relationships
+    messages: Mapped[List["ChatMessage"]] = relationship(
+        "ChatMessage",
+        back_populates="project",
+        cascade="all, delete-orphan",
+        order_by="ChatMessage.timestamp.asc()",
+    )
+    artifacts: Mapped[List["ProjectArtifact"]] = relationship(
+        "ProjectArtifact",
+        back_populates="project",
+        cascade="all, delete-orphan",
+        order_by="ProjectArtifact.uploaded_at.desc()",
+    )
+    documents: Mapped[List["GeneratedDocument"]] = relationship(
+        "GeneratedDocument",
+        back_populates="project",
+        cascade="all, delete-orphan",
+        order_by="GeneratedDocument.created_at.desc()",
+    )
+
+
+class ChatMessage(Base):
+    __tablename__ = "chat_messages"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    project_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("projects.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    role: Mapped[str] = mapped_column(String(20), nullable=False)  # 'user' | 'assistant'
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    attached_files: Mapped[str] = mapped_column(Text, nullable=False, default="[]")  # JSON list
+    timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+
+    project: Mapped["Project"] = relationship("Project", back_populates="messages")
+
+
+class ProjectArtifact(Base):
+    __tablename__ = "project_artifacts"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    project_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("projects.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    file_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    file_type: Mapped[str] = mapped_column(String(20), nullable=False)  # 'pdf'|'docx'|'image'|'note'
+    file_path: Mapped[str] = mapped_column(String(1024), nullable=False)
+    file_size: Mapped[str] = mapped_column(String(50), nullable=False)  # e.g., "1.2 MB"
+    uploaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+
+    project: Mapped["Project"] = relationship("Project", back_populates="artifacts")
+
+
+class GeneratedDocument(Base):
+    __tablename__ = "generated_documents"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    project_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("projects.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    title: Mapped[str] = mapped_column(String(255), nullable=False)
+    doc_type: Mapped[str] = mapped_column(String(20), nullable=False)  # 'report' | 'ieee'
+    format: Mapped[str] = mapped_column(String(10), nullable=False)  # 'pdf' | 'docx'
+    page_count: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    file_path: Mapped[str] = mapped_column(String(1024), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+
+    project: Mapped["Project"] = relationship("Project", back_populates="documents")

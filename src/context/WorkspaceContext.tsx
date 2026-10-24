@@ -1,0 +1,1030 @@
+import {
+  createContext,
+  useContext,
+  useState,
+  useCallback,
+  useRef,
+  useEffect,
+  type ReactNode,
+} from "react";
+import type {
+  AppView,
+  Project,
+  Artifact,
+  ChatMessage,
+  GeneratedDocument,
+  CreateProjectForm,
+  GenerateDocForm,
+  GenerationStage,
+} from "../types";
+import * as api from "../services/api";
+import { toast } from "../components/ui/Toast";
+
+// ─── Normalization Helpers ───────────────────────────────────────────────────
+
+function normalizeArtifact(raw: any, projectId: string): Artifact {
+  return {
+    id: String(raw.id),
+    projectId: raw.project_id || raw.projectId || projectId,
+    project_id: raw.project_id || raw.projectId || projectId,
+    fileName: raw.file_name || raw.fileName || "unnamed",
+    file_name: raw.file_name || raw.fileName || "unnamed",
+    fileType: raw.file_type || raw.fileType || "note",
+    file_type: raw.file_type || raw.fileType || "note",
+    filePath: raw.file_path || raw.filePath || "",
+    file_path: raw.file_path || raw.filePath || "",
+    fileSize: raw.file_size || raw.fileSize || "0 KB",
+    file_size: raw.file_size || raw.fileSize || "0 KB",
+    uploadedAt: raw.uploaded_at || raw.uploadedAt || new Date().toISOString(),
+    uploaded_at: raw.uploaded_at || raw.uploadedAt || new Date().toISOString(),
+    previewText: raw.previewText || raw.preview_text || undefined,
+  };
+}
+
+function normalizeChatMessage(raw: any, projectId: string): ChatMessage {
+  let attached = raw.attached_files || raw.attachedFiles || [];
+  if (typeof attached === "string") {
+    try {
+      attached = JSON.parse(attached);
+    } catch {
+      attached = [];
+    }
+  }
+  return {
+    id: String(raw.id),
+    projectId: raw.project_id || raw.projectId || projectId,
+    project_id: raw.project_id || raw.projectId || projectId,
+    role: raw.role,
+    content: raw.content,
+    attachedFiles: attached,
+    attached_files: attached,
+    timestamp: raw.timestamp || new Date().toISOString(),
+  };
+}
+
+function normalizeGeneratedDocument(raw: any, projectId: string): GeneratedDocument {
+  const format = (raw.format || "pdf").toLowerCase() as "pdf" | "docx";
+  const docType = (raw.doc_type || raw.docType || "report") as "report" | "ieee";
+  const id = String(raw.id);
+  const pId = raw.project_id || raw.projectId || projectId;
+
+  return {
+    id,
+    projectId: pId,
+    project_id: pId,
+    title: raw.title || "Untitled Document",
+    docType,
+    doc_type: docType,
+    format,
+    pageCount: Number(raw.page_count ?? raw.pageCount ?? 1),
+    page_count: Number(raw.page_count ?? raw.pageCount ?? 1),
+    filePath: raw.file_path || raw.filePath || "",
+    file_path: raw.file_path || raw.filePath || "",
+    createdAt: raw.created_at || raw.createdAt || new Date().toISOString(),
+    created_at: raw.created_at || raw.createdAt || new Date().toISOString(),
+    downloadUrl: api.getDownloadUrl(pId, id),
+    download_url: api.getDownloadUrl(pId, id),
+    previewContent:
+      raw.previewContent ||
+      raw.preview_content ||
+      `# ${raw.title}\n\n## Abstract\nSynthesized academic report compiled by Academic Copilot.\n\n## Methodology\nGenerated from analyzed project artifacts and consultation sessions.`,
+  };
+}
+
+function normalizeProject(raw: any): Project {
+  const id = String(raw.id);
+  const targetType = (raw.target_type || raw.targetType || "report") as "report" | "ieee";
+  const createdAt = raw.created_at || raw.createdAt || new Date().toISOString();
+  const lastActive = raw.updated_at || raw.lastActive || createdAt;
+  const artifactCount = Number(raw.artifact_count ?? raw.artifactCount ?? raw.artifacts?.length ?? 0);
+  const documentCount = Number(raw.document_count ?? raw.documentCount ?? raw.documents?.length ?? 0);
+
+  const artifacts = (raw.artifacts || []).map((a: any) => normalizeArtifact(a, id));
+  const messages = (raw.messages || []).map((m: any) => normalizeChatMessage(m, id));
+  const documents = (raw.documents || []).map((d: any) => normalizeGeneratedDocument(d, id));
+
+  return {
+    id,
+    title: raw.title || "Untitled",
+    description: raw.description || "",
+    targetType,
+    target_type: targetType,
+    tags: raw.tags && raw.tags.length > 0 ? raw.tags : targetType === "ieee" ? ["Research", "IEEE"] : ["Engineering", "Report"],
+    createdAt,
+    created_at: createdAt,
+    lastActive,
+    status: raw.status || "active",
+    artifactCount,
+    artifact_count: artifactCount,
+    documentCount,
+    document_count: documentCount,
+    artifacts,
+    messages,
+    documents,
+  };
+}
+
+// ─── Seed Data for Offline Fallback ──────────────────────────────────────────
+
+const SEED_PROJECTS: Project[] = [
+  {
+    id: "proj-1",
+    title: "Autonomous Drone Swarm Navigation",
+    description: "Multi-agent path planning using reinforcement learning and mesh telemetry",
+    targetType: "ieee",
+    target_type: "ieee",
+    tags: ["Robotics", "Reinforcement Learning", "Multi-Agent"],
+    createdAt: "2026-10-10T09:00:00Z",
+    created_at: "2026-10-10T09:00:00Z",
+    lastActive: "2026-10-22T08:30:00Z",
+    status: "active",
+    artifactCount: 2,
+    artifact_count: 2,
+    documentCount: 1,
+    document_count: 1,
+    artifacts: [
+      {
+        id: "art-1",
+        projectId: "proj-1",
+        project_id: "proj-1",
+        fileName: "drone_arch_diagram.png",
+        file_name: "drone_arch_diagram.png",
+        fileType: "image",
+        file_type: "image",
+        filePath: "/uploads/drone_arch_diagram.png",
+        file_path: "/uploads/drone_arch_diagram.png",
+        fileSize: "1.2 MB",
+        file_size: "1.2 MB",
+        uploadedAt: "2026-10-10T10:00:00Z",
+        uploaded_at: "2026-10-10T10:00:00Z",
+      },
+      {
+        id: "art-2",
+        projectId: "proj-1",
+        project_id: "proj-1",
+        fileName: "rl_training_results.csv",
+        file_name: "rl_training_results.csv",
+        fileType: "other",
+        file_type: "other",
+        filePath: "/uploads/rl_training_results.csv",
+        file_path: "/uploads/rl_training_results.csv",
+        fileSize: "48 KB",
+        file_size: "48 KB",
+        uploadedAt: "2026-10-11T14:00:00Z",
+        uploaded_at: "2026-10-11T14:00:00Z",
+        previewText: "epoch,reward,loss\n1,0.23,2.14\n2,0.31,1.98\n3,0.45,1.72",
+      },
+    ],
+    messages: [
+      {
+        id: "msg-1",
+        projectId: "proj-1",
+        project_id: "proj-1",
+        role: "user",
+        content: "Summarize the uploaded architecture diagram and suggest improvements.",
+        timestamp: "2026-10-11T10:05:00Z",
+      },
+      {
+        id: "msg-2",
+        projectId: "proj-1",
+        project_id: "proj-1",
+        role: "assistant",
+        content:
+          "Based on the **drone swarm architecture diagram**, I can identify the coordinator MARL node and follower mesh relays.\n\n**Suggested improvements:**\n1. Add fault-tolerant handoff protocol for dropout\n2. Consider hierarchical policy to minimize packet overhead\n3. Integrate shared replay buffer.",
+        timestamp: "2026-10-11T10:06:00Z",
+      },
+    ],
+    documents: [
+      {
+        id: "doc-1",
+        projectId: "proj-1",
+        project_id: "proj-1",
+        title: "IEEE_Drone_Swarm_Draft_v1",
+        docType: "ieee",
+        doc_type: "ieee",
+        format: "pdf",
+        pageCount: 5,
+        page_count: 5,
+        createdAt: "2026-10-12T16:00:00Z",
+        created_at: "2026-10-12T16:00:00Z",
+        downloadUrl: "#",
+        download_url: "#",
+        previewContent:
+          "# Autonomous Drone Swarm Navigation Using Multi-Agent Reinforcement Learning\n\n## Abstract\nThis paper proposes a novel MARL-based approach to drone swarm path planning in dynamic GPS-denied environments.",
+      },
+    ],
+  },
+  {
+    id: "proj-2",
+    title: "IoT-Based Smart Campus Energy Monitor",
+    description: "Sensor network with ML anomaly detection for proactive energy conservation",
+    targetType: "report",
+    target_type: "report",
+    tags: ["IoT", "GreenTech", "Anomaly Detection"],
+    createdAt: "2026-10-14T13:30:00Z",
+    created_at: "2026-10-14T13:30:00Z",
+    lastActive: "2026-10-21T16:15:00Z",
+    status: "active",
+    artifactCount: 1,
+    artifact_count: 1,
+    documentCount: 0,
+    document_count: 0,
+    artifacts: [
+      {
+        id: "art-3",
+        projectId: "proj-2",
+        project_id: "proj-2",
+        fileName: "energy_sensor_spec.pdf",
+        file_name: "energy_sensor_spec.pdf",
+        fileType: "pdf",
+        file_type: "pdf",
+        filePath: "/uploads/energy_sensor_spec.pdf",
+        file_path: "/uploads/energy_sensor_spec.pdf",
+        fileSize: "560 KB",
+        file_size: "560 KB",
+        uploadedAt: "2026-10-15T09:30:00Z",
+        uploaded_at: "2026-10-15T09:30:00Z",
+      },
+    ],
+    messages: [],
+    documents: [],
+  },
+];
+
+const AGENT_STAGES = [
+  "Analyzing project context…",
+  "Reviewing uploaded artifacts…",
+  "Synthesizing recommendations…",
+  "Ready",
+];
+
+const GEN_STAGES: GenerationStage[] = [
+  "aggregating",
+  "structuring",
+  "compiling",
+  "done",
+];
+
+const GEN_LABELS: Record<GenerationStage, string> = {
+  idle: "",
+  aggregating: "Aggregating artifacts & notes…",
+  structuring: "Synthesizing literature & structure…",
+  compiling: "Compiling output document…",
+  done: "Document ready!",
+};
+
+// ─── Context Interface ────────────────────────────────────────────────────────
+
+interface WorkspaceContextValue {
+  // State
+  currentView: AppView;
+  projects: Project[];
+  activeProject: Project | null;
+  selectedProjectId: string | null;
+  isBackendOnline: boolean;
+  isBackendConnected: boolean; // alias for HomeView compatibility
+  searchQuery: string;
+  setSearchQuery: (query: string) => void;
+
+  // Active Project Collections
+  artifacts: Artifact[];
+  messages: ChatMessage[];
+  generatedDocuments: GeneratedDocument[];
+
+  // Agent State
+  isAgentTyping: boolean;
+  agentStatus: string;
+  generationStage: GenerationStage;
+  generationLabel: string;
+
+  // Actions (Specification Names)
+  handleCreateProject: (title: string, targetType: "report" | "ieee", description?: string, tags?: string[]) => Promise<Project>;
+  handleSelectProject: (id: string) => Promise<void>;
+  handleBackToHome: () => Promise<void>;
+  handleUploadFile: (file: File) => Promise<void>;
+  handleDeleteArtifact: (artifactId: string) => Promise<void>;
+  handleSendMessage: (content: string) => Promise<void>;
+  handleGenerateDoc: (config: GenerateDocForm & { title?: string }) => Promise<void>;
+  handleDownloadDoc: (docId: string, fileName?: string) => void;
+  handleRenameProject: (id: string, newTitle: string) => Promise<void>;
+
+  // Backwards-Compatible Aliases
+  createProject: (form: CreateProjectForm) => void;
+  selectProject: (id: string) => void;
+  goHome: () => void;
+  uploadArtifacts: (projectId: string, files: File[]) => void;
+  deleteArtifact: (id: string) => void;
+  sendChatMessage: (projectId: string, content: string) => void;
+  generateDocument: (projectId: string, form: GenerateDocForm) => void;
+  downloadDocument: (doc: GeneratedDocument, format: "pdf" | "docx") => Promise<void>;
+  deleteProject: (id: string) => void;
+  renameProject: (id: string, newTitle: string) => void;
+  refreshProjects: () => Promise<void>;
+}
+
+const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
+
+// ─── Provider Component ───────────────────────────────────────────────────────
+
+export function WorkspaceProvider({ children }: { children: ReactNode }) {
+  const [currentView, setCurrentView] = useState<AppView>("home");
+  const [projects, setProjects] = useState<Project[]>(SEED_PROJECTS);
+  const [activeProject, setActiveProject] = useState<Project | null>(null);
+  const [isBackendOnline, setIsBackendOnline] = useState<boolean>(false);
+  const [searchQuery, setSearchQuery] = useState<string>("");
+
+  const [isAgentTyping, setIsAgentTyping] = useState<boolean>(false);
+  const [agentStatus, setAgentStatus] = useState<string>(AGENT_STAGES[AGENT_STAGES.length - 1]);
+  const [generationStage, setGenerationStage] = useState<GenerationStage>("idle");
+
+  const agentTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
+
+  // ── Polling Backend Health ──────────────────────────────────────────────────
+
+  const checkHealthStatus = useCallback(async () => {
+    const online = await api.checkHealth();
+    setIsBackendOnline(online);
+    return online;
+  }, []);
+
+  useEffect(() => {
+    let isMounted = true;
+    checkHealthStatus().then((online) => {
+      if (online && isMounted) {
+        refreshProjectsList();
+      }
+    });
+
+    const interval = setInterval(async () => {
+      const online = await checkHealthStatus();
+      if (online && isMounted && currentView === "home") {
+        refreshProjectsList();
+      }
+    }, 6000);
+
+    return () => {
+      isMounted = false;
+      clearInterval(interval);
+    };
+  }, [currentView, checkHealthStatus]);
+
+  // ── Projects Refresh ────────────────────────────────────────────────────────
+
+  const refreshProjectsList = useCallback(async () => {
+    try {
+      const data = await api.getProjects(searchQuery);
+      if (Array.isArray(data) && data.length > 0) {
+        setProjects(data.map(normalizeProject));
+      } else if (Array.isArray(data) && data.length === 0 && !searchQuery) {
+        // If DB is completely empty, initialize with seed data if needed or keep empty
+        setProjects([]);
+      }
+    } catch {
+      // Offline fallback: keep current in-memory projects
+    }
+  }, [searchQuery]);
+
+  // Trigger search filter refresh when searchQuery changes
+  useEffect(() => {
+    if (isBackendOnline) {
+      refreshProjectsList();
+    }
+  }, [searchQuery, isBackendOnline, refreshProjectsList]);
+
+  // ── Actions Implementation ──────────────────────────────────────────────────
+
+  /**
+   * 1. Create Project
+   */
+  const handleCreateProject = useCallback(
+    async (
+      title: string,
+      targetType: "report" | "ieee",
+      description?: string,
+      tags?: string[]
+    ): Promise<Project> => {
+      const trimmedTitle = title.trim();
+      const trimmedDesc = description?.trim() || "";
+
+      if (isBackendOnline) {
+        try {
+          const raw = await api.createProject({
+            title: trimmedTitle,
+            target_type: targetType,
+            description: trimmedDesc,
+          });
+          const newProj = normalizeProject({
+            ...raw,
+            tags: tags && tags.length > 0 ? tags : targetType === "ieee" ? ["Research", "IEEE"] : ["Engineering", "Report"],
+            artifacts: [],
+            messages: [],
+            documents: [],
+          });
+
+          setProjects((prev) => [newProj, ...prev]);
+          setActiveProject(newProj);
+          setCurrentView("workspace");
+          return newProj;
+        } catch (err: any) {
+          toast.error(`Backend error: ${err.message}. Created in offline mode.`);
+        }
+      }
+
+      // Offline / Fallback Creation
+      const now = new Date().toISOString();
+      const fallbackProj: Project = {
+        id: `proj-${Date.now()}`,
+        title: trimmedTitle,
+        description: trimmedDesc,
+        targetType,
+        target_type: targetType,
+        tags: tags && tags.length > 0 ? tags : targetType === "ieee" ? ["Research", "IEEE"] : ["Engineering", "Report"],
+        createdAt: now,
+        created_at: now,
+        lastActive: now,
+        status: "active",
+        artifactCount: 0,
+        artifact_count: 0,
+        documentCount: 0,
+        document_count: 0,
+        artifacts: [],
+        messages: [],
+        documents: [],
+      };
+
+      setProjects((prev) => [fallbackProj, ...prev]);
+      setActiveProject(fallbackProj);
+      setCurrentView("workspace");
+      return fallbackProj;
+    },
+    [isBackendOnline]
+  );
+
+  /**
+   * 2. Select Project (Fetch full details from backend)
+   */
+  const handleSelectProject = useCallback(
+    async (id: string) => {
+      if (isBackendOnline) {
+        try {
+          const details = await api.getProjectDetails(id);
+          const normalized = normalizeProject(details);
+          setActiveProject(normalized);
+          setCurrentView("workspace");
+          return;
+        } catch (err: any) {
+          console.warn("Failed to fetch project details from backend, falling back to local state", err);
+        }
+      }
+
+      // Local / Offline fallback
+      const found = projects.find((p) => p.id === id);
+      if (found) {
+        setActiveProject(found);
+      }
+      setCurrentView("workspace");
+    },
+    [isBackendOnline, projects]
+  );
+
+  /**
+   * 3. Back to Home
+   */
+  const handleBackToHome = useCallback(async () => {
+    setActiveProject(null);
+    setCurrentView("home");
+    if (isBackendOnline) {
+      await refreshProjectsList();
+    }
+  }, [isBackendOnline, refreshProjectsList]);
+
+  /**
+   * 4. Upload File
+   */
+  const handleUploadFile = useCallback(
+    async (file: File) => {
+      if (!activeProject) return;
+
+      if (isBackendOnline) {
+        try {
+          const raw = await api.uploadArtifact(activeProject.id, file);
+          const newArt = normalizeArtifact(raw, activeProject.id);
+
+          setActiveProject((prev) => {
+            if (!prev) return null;
+            const updatedArts = [newArt, ...(prev.artifacts || [])];
+            return {
+              ...prev,
+              artifacts: updatedArts,
+              artifactCount: updatedArts.length,
+              artifact_count: updatedArts.length,
+            };
+          });
+
+          setProjects((prev) =>
+            prev.map((p) =>
+              p.id === activeProject.id
+                ? {
+                    ...p,
+                    artifactCount: (p.artifactCount || 0) + 1,
+                    artifact_count: (p.artifact_count || 0) + 1,
+                  }
+                : p
+            )
+          );
+          toast.success(`"${file.name}" uploaded successfully`);
+          return;
+        } catch (err: any) {
+          toast.error(`Upload error: ${err.message}. Added locally.`);
+        }
+      }
+
+      // Offline upload mock
+      const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
+      const fileType =
+        ext === "pdf" ? "pdf" :
+        ext === "docx" ? "docx" :
+        ["png", "jpg", "jpeg", "gif", "svg"].includes(ext) ? "image" :
+        ["md", "txt"].includes(ext) ? "note" :
+        ["py", "js", "ts", "ipynb"].includes(ext) ? "code" : "other";
+
+      const sizeKB = file.size / 1024;
+      const fileSize = sizeKB > 1024 ? `${(sizeKB / 1024).toFixed(1)} MB` : `${sizeKB.toFixed(0)} KB`;
+
+      const fallbackArt: Artifact = {
+        id: `art-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        projectId: activeProject.id,
+        project_id: activeProject.id,
+        fileName: file.name,
+        file_name: file.name,
+        fileType,
+        file_type: fileType,
+        filePath: `/uploads/${file.name}`,
+        file_path: `/uploads/${file.name}`,
+        fileSize,
+        file_size: fileSize,
+        uploadedAt: new Date().toISOString(),
+        uploaded_at: new Date().toISOString(),
+      };
+
+      setActiveProject((prev) => {
+        if (!prev) return null;
+        const updatedArts = [fallbackArt, ...(prev.artifacts || [])];
+        return {
+          ...prev,
+          artifacts: updatedArts,
+          artifactCount: updatedArts.length,
+          artifact_count: updatedArts.length,
+        };
+      });
+
+      setProjects((prev) =>
+        prev.map((p) =>
+          p.id === activeProject.id
+            ? {
+                ...p,
+                artifactCount: (p.artifactCount || 0) + 1,
+                artifact_count: (p.artifact_count || 0) + 1,
+              }
+            : p
+        )
+      );
+      toast.success(`"${file.name}" added to project`);
+    },
+    [activeProject, isBackendOnline]
+  );
+
+  /**
+   * 5. Delete Artifact
+   */
+  const handleDeleteArtifact = useCallback(
+    async (artifactId: string) => {
+      if (!activeProject) return;
+
+      if (isBackendOnline) {
+        try {
+          await api.deleteArtifact(activeProject.id, artifactId);
+        } catch (err: any) {
+          console.warn("Failed to delete artifact on backend:", err.message);
+        }
+      }
+
+      setActiveProject((prev) => {
+        if (!prev) return null;
+        const updatedArts = (prev.artifacts || []).filter((a) => a.id !== artifactId);
+        return {
+          ...prev,
+          artifacts: updatedArts,
+          artifactCount: updatedArts.length,
+          artifact_count: updatedArts.length,
+        };
+      });
+
+      setProjects((prev) =>
+        prev.map((p) =>
+          p.id === activeProject.id
+            ? {
+                ...p,
+                artifactCount: Math.max(0, (p.artifactCount || 0) - 1),
+                artifact_count: Math.max(0, (p.artifact_count || 0) - 1),
+              }
+            : p
+        )
+      );
+      toast.success("Artifact removed");
+    },
+    [activeProject, isBackendOnline]
+  );
+
+  /**
+   * 6. Send Chat Message (Instant UI update + backend API call + 1s mock response)
+   */
+  const handleSendMessage = useCallback(
+    async (content: string) => {
+      if (!activeProject || !content.trim()) return;
+
+      const userText = content.trim();
+      const userMsgId = `msg-${Date.now()}`;
+      const now = new Date().toISOString();
+
+      const userMsg: ChatMessage = {
+        id: userMsgId,
+        projectId: activeProject.id,
+        project_id: activeProject.id,
+        role: "user",
+        content: userText,
+        timestamp: now,
+      };
+
+      // 1. Immediately append user message to UI
+      setActiveProject((prev) => {
+        if (!prev) return null;
+        return {
+          ...prev,
+          messages: [...(prev.messages || []), userMsg],
+        };
+      });
+
+      setIsAgentTyping(true);
+      setAgentStatus("Analyzing project context…");
+
+      // 2. Send to backend if online
+      if (isBackendOnline) {
+        try {
+          await api.sendMessage(activeProject.id, userText, "user");
+        } catch (err) {
+          console.warn("Failed to save chat message to backend:", err);
+        }
+      }
+
+      // 3. Clear existing timers and trigger 1-second automated assistant response
+      agentTimers.current.forEach(clearTimeout);
+      agentTimers.current = [];
+
+      const statusTimer = setTimeout(() => {
+        setAgentStatus("Synthesizing response…");
+      }, 500);
+      agentTimers.current.push(statusTimer);
+
+      const responseTimer = setTimeout(async () => {
+        const assistantText = `I've analyzed your input: **"${userText.slice(0, 75)}${userText.length > 75 ? "…" : ""}"**\n\nHere is how we can integrate this into your ${
+          activeProject.targetType === "ieee" ? "IEEE Research Paper" : "Project Report"
+        }:\n\n- **Artifact Context**: Cross-referenced with your uploaded documentation.\n- **Methodology Recommendation**: Formulate the problem statement and include mathematical definitions.\n- **Next Step**: Shall I generate an updated draft in the right pane?`;
+
+        const assistantMsg: ChatMessage = {
+          id: `msg-${Date.now()}-ai`,
+          projectId: activeProject.id,
+          project_id: activeProject.id,
+          role: "assistant",
+          content: assistantText,
+          timestamp: new Date().toISOString(),
+        };
+
+        // Persist assistant response to backend if online
+        if (isBackendOnline) {
+          try {
+            await api.sendMessage(activeProject.id, assistantText, "assistant");
+          } catch {
+            // ignore
+          }
+        }
+
+        setActiveProject((prev) => {
+          if (!prev) return null;
+          return {
+            ...prev,
+            messages: [...(prev.messages || []), assistantMsg],
+          };
+        });
+
+        setIsAgentTyping(false);
+        setAgentStatus("Ready");
+      }, 1000);
+      agentTimers.current.push(responseTimer);
+    },
+    [activeProject, isBackendOnline]
+  );
+
+  /**
+   * 7. Generate Document
+   */
+  const handleGenerateDoc = useCallback(
+    async (config: GenerateDocForm & { title?: string }) => {
+      if (!activeProject) return;
+
+      setGenerationStage("aggregating");
+      const stages: GenerationStage[] = ["aggregating", "structuring", "compiling", "done"];
+
+      stages.forEach((stage, idx) => {
+        setTimeout(async () => {
+          setGenerationStage(stage);
+
+          if (stage === "done") {
+            let newDoc: GeneratedDocument;
+
+            if (isBackendOnline) {
+              try {
+                const raw = await api.generateDocument(activeProject.id, {
+                  doc_type: config.docType,
+                  format: config.format,
+                  page_count: config.targetPages,
+                  title: config.title,
+                });
+                newDoc = normalizeGeneratedDocument(raw, activeProject.id);
+              } catch (err: any) {
+                toast.error(`Generation error: ${err.message}. Created local preview.`);
+                newDoc = {
+                  id: `doc-${Date.now()}`,
+                  projectId: activeProject.id,
+                  project_id: activeProject.id,
+                  title: config.title || `${config.docType === "ieee" ? "IEEE_Paper" : "Project_Report"}_v${Date.now().toString().slice(-3)}`,
+                  docType: config.docType,
+                  doc_type: config.docType,
+                  format: config.format,
+                  pageCount: config.targetPages,
+                  page_count: config.targetPages,
+                  createdAt: new Date().toISOString(),
+                  created_at: new Date().toISOString(),
+                  downloadUrl: "#",
+                  download_url: "#",
+                  previewContent: `# ${config.docType === "ieee" ? "IEEE Research Paper" : "Project Report"}\n\n## Abstract\nSynthesized research document generated locally.`,
+                };
+              }
+            } else {
+              newDoc = {
+                id: `doc-${Date.now()}`,
+                projectId: activeProject.id,
+                project_id: activeProject.id,
+                title: config.title || `${config.docType === "ieee" ? "IEEE_Paper" : "Project_Report"}_v${Date.now().toString().slice(-3)}`,
+                docType: config.docType,
+                doc_type: config.docType,
+                format: config.format,
+                pageCount: config.targetPages,
+                page_count: config.targetPages,
+                createdAt: new Date().toISOString(),
+                created_at: new Date().toISOString(),
+                downloadUrl: "#",
+                download_url: "#",
+                previewContent: `# ${config.docType === "ieee" ? "IEEE Research Paper" : "Project Report"}\n\n## Abstract\nSynthesized research document generated locally.`,
+              };
+            }
+
+            setActiveProject((prev) => {
+              if (!prev) return null;
+              const updatedDocs = [newDoc, ...(prev.documents || [])];
+              return {
+                ...prev,
+                documents: updatedDocs,
+                documentCount: updatedDocs.length,
+                document_count: updatedDocs.length,
+              };
+            });
+
+            setProjects((prev) =>
+              prev.map((p) =>
+                p.id === activeProject.id
+                  ? {
+                      ...p,
+                      documentCount: (p.documentCount || 0) + 1,
+                      document_count: (p.document_count || 0) + 1,
+                    }
+                  : p
+              )
+            );
+
+            toast.success("Document generated successfully!");
+            setTimeout(() => setGenerationStage("idle"), 1500);
+          }
+        }, (idx + 1) * 700);
+      });
+    },
+    [activeProject, isBackendOnline]
+  );
+
+  /**
+   * 8. File Download Handling in Desktop Shell (Programmatic <a> .click())
+   */
+  const handleDownloadDoc = useCallback(
+    (docId: string, fileName?: string) => {
+      if (!activeProject) return;
+
+      const pId = activeProject.id;
+      const downloadUrl = api.getDownloadUrl(pId, docId);
+      const downloadName = fileName || `document_${docId}.pdf`;
+
+      // Create an anchor element with href and download attributes
+      const link = document.createElement("a");
+      link.href = downloadUrl;
+      link.download = downloadName;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+
+      // Programmatically trigger .click() directly in desktop shell
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+
+      toast.success(`Download started: ${downloadName}`);
+    },
+    [activeProject]
+  );
+
+  /**
+   * 9. Rename Project
+   */
+  const handleRenameProject = useCallback(
+    async (id: string, newTitle: string) => {
+      const trimmed = newTitle.trim();
+      if (!trimmed) return;
+
+      if (isBackendOnline) {
+        try {
+          await api.updateProject(id, { title: trimmed });
+        } catch (err: any) {
+          console.warn("Failed to update project title on backend:", err);
+        }
+      }
+
+      setProjects((prev) =>
+        prev.map((p) => (p.id === id ? { ...p, title: trimmed } : p))
+      );
+
+      setActiveProject((prev) => (prev && prev.id === id ? { ...prev, title: trimmed } : prev));
+      toast.success("Project title updated");
+    },
+    [isBackendOnline]
+  );
+
+  /**
+   * 10. Delete Project
+   */
+  const handleDeleteProject = useCallback(
+    async (id: string) => {
+      if (isBackendOnline) {
+        try {
+          await api.deleteProject(id);
+        } catch (err: any) {
+          console.warn("Failed to delete project on backend:", err);
+        }
+      }
+
+      setProjects((prev) => prev.filter((p) => p.id !== id));
+      if (activeProject?.id === id) {
+        setActiveProject(null);
+        setCurrentView("home");
+      }
+      toast.success("Project deleted");
+    },
+    [activeProject, isBackendOnline]
+  );
+
+  // ── Backward-compatible Wrappers ──────────────────────────────────────────
+
+  const createProject = useCallback(
+    (form: CreateProjectForm) => {
+      handleCreateProject(form.title, form.targetType, form.description, form.tags);
+    },
+    [handleCreateProject]
+  );
+
+  const selectProject = useCallback(
+    (id: string) => {
+      handleSelectProject(id);
+    },
+    [handleSelectProject]
+  );
+
+  const goHome = useCallback(() => {
+    handleBackToHome();
+  }, [handleBackToHome]);
+
+  const uploadArtifacts = useCallback(
+    (_projectId: string, files: File[]) => {
+      files.forEach(handleUploadFile);
+    },
+    [handleUploadFile]
+  );
+
+  const deleteArtifact = useCallback(
+    (id: string) => {
+      handleDeleteArtifact(id);
+    },
+    [handleDeleteArtifact]
+  );
+
+  const sendChatMessage = useCallback(
+    (_projectId: string, content: string) => {
+      handleSendMessage(content);
+    },
+    [handleSendMessage]
+  );
+
+  const generateDocument = useCallback(
+    (_projectId: string, form: GenerateDocForm) => {
+      handleGenerateDoc(form);
+    },
+    [handleGenerateDoc]
+  );
+
+  const downloadDocument = useCallback(
+    async (doc: GeneratedDocument, format: "pdf" | "docx") => {
+      const fileName = `${doc.title}.${format}`;
+      handleDownloadDoc(doc.id, fileName);
+      await new Promise((res) => setTimeout(res, 800));
+    },
+    [handleDownloadDoc]
+  );
+
+  const renameProject = useCallback(
+    (id: string, newTitle: string) => {
+      handleRenameProject(id, newTitle);
+    },
+    [handleRenameProject]
+  );
+
+  const deleteProject = useCallback(
+    (id: string) => {
+      handleDeleteProject(id);
+    },
+    [handleDeleteProject]
+  );
+
+  // Computed collections scoped to active project
+  const activeArtifacts = activeProject?.artifacts || [];
+  const activeMessages = activeProject?.messages || [];
+  const activeDocuments = activeProject?.documents || [];
+
+  const value: WorkspaceContextValue = {
+    currentView,
+    projects,
+    activeProject,
+    selectedProjectId: activeProject?.id || null,
+    isBackendOnline,
+    isBackendConnected: isBackendOnline,
+    searchQuery,
+    setSearchQuery,
+
+    artifacts: activeArtifacts,
+    messages: activeMessages,
+    generatedDocuments: activeDocuments,
+
+    isAgentTyping,
+    agentStatus,
+    generationStage,
+    generationLabel: GEN_LABELS[generationStage],
+
+    handleCreateProject,
+    handleSelectProject,
+    handleBackToHome,
+    handleUploadFile,
+    handleDeleteArtifact,
+    handleSendMessage,
+    handleGenerateDoc,
+    handleDownloadDoc,
+    handleRenameProject,
+
+    createProject,
+    selectProject,
+    goHome,
+    uploadArtifacts,
+    deleteArtifact,
+    sendChatMessage,
+    generateDocument,
+    downloadDocument,
+    deleteProject,
+    renameProject,
+    refreshProjects: refreshProjectsList,
+  };
+
+  return (
+    <WorkspaceContext.Provider value={value}>
+      {children}
+    </WorkspaceContext.Provider>
+  );
+}
+
+export function useWorkspace() {
+  const ctx = useContext(WorkspaceContext);
+  if (!ctx) throw new Error("useWorkspace must be used within WorkspaceProvider");
+  return ctx;
+}

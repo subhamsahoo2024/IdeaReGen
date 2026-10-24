@@ -1,0 +1,205 @@
+/**
+ * API client for interacting with the FastAPI backend.
+ * Default URL: http://localhost:8000
+ */
+
+const API_BASE_URL =
+  (import.meta as any).env?.VITE_API_BASE_URL || "http://localhost:8000";
+
+// ─── Generic Fetch Helper ──────────────────────────────────────────────────────
+
+async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+  const url = `${API_BASE_URL}${endpoint}`;
+  const headers = new Headers(options.headers || {});
+
+  // Set Content-Type to JSON if sending a JSON body and not FormData
+  if (options.body && !(options.body instanceof FormData) && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+
+  const response = await fetch(url, {
+    ...options,
+    headers,
+  });
+
+  if (!response.ok) {
+    let errorDetail = `HTTP ${response.status} ${response.statusText}`;
+    try {
+      const errorJson = await response.json();
+      if (errorJson.detail) {
+        errorDetail = typeof errorJson.detail === "string"
+          ? errorJson.detail
+          : JSON.stringify(errorJson.detail);
+      }
+    } catch {
+      // ignore json parse error
+    }
+    throw new Error(errorDetail);
+  }
+
+  // Handle 204 No Content or empty bodies
+  if (response.status === 204) {
+    return {} as T;
+  }
+
+  return response.json() as Promise<T>;
+}
+
+// ─── API Client Methods ───────────────────────────────────────────────────────
+
+/**
+ * Checks backend health status at GET /health.
+ */
+export async function checkHealth(): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/health`, {
+      method: "GET",
+      headers: { Accept: "application/json" },
+    });
+    if (!res.ok) return false;
+    const data = await res.json();
+    return data?.status === "ok";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Retrieves the list of all projects with artifact and document counts.
+ * Optional query parameter `search` filters by title or description.
+ */
+export async function getProjects(search?: string): Promise<any[]> {
+  const params = search && search.trim() ? `?search=${encodeURIComponent(search.trim())}` : "";
+  return request<any[]>(`/api/projects${params}`, {
+    method: "GET",
+  });
+}
+
+/**
+ * Creates a new research project on the backend and disk storage.
+ */
+export async function createProject(data: {
+  title: string;
+  target_type: "report" | "ieee";
+  description?: string;
+}): Promise<any> {
+  return request<any>("/api/projects", {
+    method: "POST",
+    body: JSON.stringify({
+      title: data.title,
+      target_type: data.target_type,
+      description: data.description || null,
+    }),
+  });
+}
+
+/**
+ * Fetches complete project details including all artifacts, chat messages, and documents.
+ */
+export async function getProjectDetails(projectId: string): Promise<any> {
+  return request<any>(`/api/projects/${encodeURIComponent(projectId)}`, {
+    method: "GET",
+  });
+}
+
+/**
+ * Renames or updates project metadata.
+ */
+export async function updateProject(
+  projectId: string,
+  data: { title?: string; description?: string; target_type?: "report" | "ieee" }
+): Promise<any> {
+  return request<any>(`/api/projects/${encodeURIComponent(projectId)}`, {
+    method: "PATCH",
+    body: JSON.stringify(data),
+  });
+}
+
+/**
+ * Deletes a project from the DB and wipes its disk directory.
+ */
+export async function deleteProject(projectId: string): Promise<{ status: string; id: string }> {
+  return request<{ status: string; id: string }>(
+    `/api/projects/${encodeURIComponent(projectId)}`,
+    {
+      method: "DELETE",
+    }
+  );
+}
+
+/**
+ * Uploads an artifact file (PDF, DOCX, image, code, notes) via multipart FormData.
+ */
+export async function uploadArtifact(projectId: string, file: File): Promise<any> {
+  const formData = new FormData();
+  formData.append("file", file, file.name);
+
+  return request<any>(`/api/projects/${encodeURIComponent(projectId)}/artifacts`, {
+    method: "POST",
+    body: formData,
+  });
+}
+
+/**
+ * Deletes an artifact by ID from both disk and the database.
+ */
+export async function deleteArtifact(
+  projectId: string,
+  artifactId: string
+): Promise<{ status: string; id: string }> {
+  return request<{ status: string; id: string }>(
+    `/api/projects/${encodeURIComponent(projectId)}/artifacts/${encodeURIComponent(artifactId)}`,
+    {
+      method: "DELETE",
+    }
+  );
+}
+
+/**
+ * Posts a chat message to the copilot consultation session.
+ */
+export async function sendMessage(
+  projectId: string,
+  content: string,
+  role: "user" | "assistant" = "user",
+  attachedFiles: string[] = []
+): Promise<any> {
+  return request<any>(`/api/projects/${encodeURIComponent(projectId)}/messages`, {
+    method: "POST",
+    body: JSON.stringify({
+      role,
+      content,
+      attached_files: attachedFiles,
+    }),
+  });
+}
+
+/**
+ * Generates a compiled document deliverable (PDF or DOCX).
+ */
+export async function generateDocument(
+  projectId: string,
+  payload: {
+    doc_type: "report" | "ieee";
+    format: "pdf" | "docx";
+    page_count: number;
+    title?: string;
+  }
+): Promise<any> {
+  return request<any>(`/api/projects/${encodeURIComponent(projectId)}/documents/generate`, {
+    method: "POST",
+    body: JSON.stringify({
+      doc_type: payload.doc_type,
+      format: payload.format,
+      page_count: payload.page_count,
+      title: payload.title || undefined,
+    }),
+  });
+}
+
+/**
+ * Returns the direct URL for downloading a generated document.
+ */
+export function getDownloadUrl(projectId: string, docId: string): string {
+  return `${API_BASE_URL}/api/projects/${encodeURIComponent(projectId)}/documents/${encodeURIComponent(docId)}/download`;
+}

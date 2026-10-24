@@ -1,0 +1,111 @@
+import json
+from datetime import datetime
+from typing import List, Optional, Literal
+from pydantic import BaseModel, Field, field_validator
+
+
+# ─── Project Schemas ──────────────────────────────────────────────────────────
+
+class ProjectCreate(BaseModel):
+    title: str = Field(..., min_length=1, max_length=255, description="Project title")
+    description: Optional[str] = Field(None, description="Optional project description or domain scope")
+    target_type: Literal["report", "ieee"] = Field("report", description="Target deliverable format")
+
+
+class ProjectUpdate(BaseModel):
+    title: Optional[str] = Field(None, min_length=1, max_length=255)
+    description: Optional[str] = None
+    target_type: Optional[Literal["report", "ieee"]] = None
+    status: Optional[Literal["active", "archived"]] = None
+
+
+class ProjectResponse(BaseModel):
+    id: str
+    title: str
+    description: Optional[str] = None
+    target_type: str
+    created_at: datetime
+    status: str
+    artifact_count: int = 0
+    document_count: int = 0
+
+    class Config:
+        from_attributes = True
+
+
+# ─── Artifact Schemas ─────────────────────────────────────────────────────────
+
+class ArtifactResponse(BaseModel):
+    id: str
+    project_id: str
+    file_name: str
+    file_type: str
+    file_path: str
+    file_size: str
+    uploaded_at: datetime
+
+    class Config:
+        from_attributes = True
+
+
+# ─── Chat Message Schemas ────────────────────────────────────────────────────
+
+class ChatMessageCreate(BaseModel):
+    role: Literal["user", "assistant"] = Field(..., description="Message author role")
+    content: str = Field(..., min_length=1, description="Message text content")
+    attached_files: Optional[List[str]] = Field(default_factory=list, description="List of referenced file names")
+
+
+class ChatMessageResponse(BaseModel):
+    id: int
+    project_id: str
+    role: str
+    content: str
+    attached_files: List[str] = Field(default_factory=list)
+    timestamp: datetime
+
+    @field_validator("attached_files", mode="before")
+    @classmethod
+    def parse_attached_files(cls, v):
+        if isinstance(v, str):
+            try:
+                return json.loads(v)
+            except Exception:
+                return []
+        elif isinstance(v, list):
+            return v
+        return []
+
+    class Config:
+        from_attributes = True
+
+
+# ─── Document Generation Schemas ─────────────────────────────────────────────
+
+class GenerateDocRequest(BaseModel):
+    doc_type: Literal["report", "ieee"] = Field("report", description="Target report format")
+    format: Literal["pdf", "docx"] = Field("pdf", description="File extension / format")
+    page_count: int = Field(default=1, ge=1, le=50, description="Estimated target page count")
+    title: Optional[str] = Field(None, description="Optional custom document title")
+
+
+class GeneratedDocResponse(BaseModel):
+    id: str
+    project_id: str
+    title: str
+    doc_type: str
+    format: str
+    page_count: int
+    file_path: str
+    created_at: datetime
+
+    class Config:
+        from_attributes = True
+
+
+# ─── Project Detail (Aggregated) ─────────────────────────────────────────────
+
+class ProjectDetailResponse(ProjectResponse):
+    artifacts: List[ArtifactResponse] = Field(default_factory=list)
+    messages: List[ChatMessageResponse] = Field(default_factory=list)
+    documents: List[GeneratedDocResponse] = Field(default_factory=list)

@@ -1,0 +1,96 @@
+// ─── Core Domain Models ────────────────────────────────────────────────────────
+
+export interface Project {
+  id: string;
+  title: string;
+  description: string;
+  targetType: "report" | "ieee";
+  target_type?: "report" | "ieee";
+  tags?: string[];
+  createdAt: string;
+  created_at?: string;
+  lastActive: string;
+  status?: string;
+  artifactCount: number;
+  artifact_count?: number;
+  documentCount: number;
+  document_count?: number;
+  artifacts?: Artifact[];
+  messages?: ChatMessage[];
+  documents?: GeneratedDocument[];
+}
+
+export interface Artifact {
+  id: string;
+  projectId: string;
+  project_id?: string;
+  fileName: string;
+  file_name?: string;
+  fileType: "pdf" | "docx" | "image" | "note" | "code" | "other";
+  file_type?: string;
+  filePath: string;
+  file_path?: string;
+  fileSize: string;
+  file_size?: string;
+  uploadedAt: string;
+  uploaded_at?: string;
+  previewText?: string; // excerpt for document preview
+}
+
+export interface ChatMessage {
+  id: string;
+  projectId: string;
+  project_id?: string;
+  role: "user" | "assistant";
+  content: string;
+  attachedFiles?: string[];
+  attached_files?: string[];
+  timestamp: string;
+}
+
+export interface GeneratedDocument {
+  id: string;
+  projectId: string;
+  project_id?: string;
+  title: string;
+  docType: "report" | "ieee";
+  doc_type?: "report" | "ieee";
+  format: "pdf" | "docx";
+  pageCount: number;
+  page_count?: number;
+  createdAt: string;
+  created_at?: string;
+  downloadUrl: string;
+  download_url?: string;
+  filePath?: string;
+  file_path?: string;
+  previewContent?: string; // Markdown excerpt for "View Draft" modal
+}
+
+// ─── UI State ──────────────────────────────────────────────────────────────────
+
+export type AppView = "home" | "workspace";
+
+export type DownloadState = "idle" | "loading" | "done";
+
+export type GenerationStage =
+  | "idle"
+  | "aggregating"
+  | "structuring"
+  | "compiling"
+  | "done";
+
+// ─── Form / Modal State ─────────────────────────────────────────────────────────
+
+export interface CreateProjectForm {
+  title: string;
+  targetType: "report" | "ieee";
+  description: string;
+  tags?: string[];
+}
+
+export interface GenerateDocForm {
+  docType: "report" | "ieee";
+  format: "pdf" | "docx";
+  targetPages: number;
+}

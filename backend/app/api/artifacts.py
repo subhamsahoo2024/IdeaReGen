@@ -1,7 +1,8 @@
 import logging
 import os
 from pathlib import Path
-from typing import List
+from typing import Any, Dict, List, Optional
+
 
 from fastapi import (
     APIRouter,
@@ -26,16 +27,45 @@ from app.core.storage import (
 from app.db.database import async_session_factory, get_db
 from app.db.models import Project, ProjectArtifact
 from app.db.schemas import ArtifactPreviewResponse, ArtifactResponse
+from app.services.chunking import ParentChunk
 from app.services.document_parser import (
     extract_document_text,
     parse_and_chunk_document,
+    parse_and_chunk_hierarchical,
 )
-from app.services.vector_store import add_documents, delete_artifact_chunks
+from app.services.vector_store import (
+    add_documents,
+    add_hierarchical_documents,
+    delete_artifact_chunks,
+    save_parent_chunks,
+)
 from app.services.vision_parser import analyze_project_diagram, get_image_mime_type
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/projects/{project_id}/artifacts", tags=["artifacts"])
+
+
+async def _update_artifact_status(
+    artifact_id: str,
+    status_str: str,
+    summary_str: Optional[str] = None,
+) -> None:
+    """Helper to update SQLite ProjectArtifact status and summary safely."""
+    try:
+        async with async_session_factory() as session:
+            stmt = select(ProjectArtifact).where(ProjectArtifact.id == artifact_id)
+            res = await session.execute(stmt)
+            artifact = res.scalar_one_or_none()
+            if artifact:
+                artifact.status = status_str
+                if summary_str is not None:
+                    artifact.summary = summary_str
+                await session.commit()
+    except Exception as db_exc:
+        logger.warning(
+            f"Failed to record status '{status_str}' for artifact '{artifact_id}': {db_exc}"
+        )
 
 
 async def process_artifact_task(
@@ -48,12 +78,17 @@ async def process_artifact_task(
     """
     Asynchronous background ingestion task for uploaded artifacts.
 
-    - Images: Analyzes diagrams with vision parser, stores technical summary,
-      and indexes descriptive text chunks in ChromaDB with source_type='diagram'.
-    - Documents & Notes: Parses text page-by-page or section-by-section,
-      stores the first 300 characters in ProjectArtifact.summary as a snippet,
-      and upserts recursive overlapping chunks into ChromaDB.
-    - Sets artifact status to 'ready' upon completion or 'failed' on error.
+    - Documents (PDF, DOCX, MD, TXT, Code):
+      1. Sets status -> 'parsing'. Performs layout-aware structure extraction.
+      2. Sets status -> 'indexing'. Splits into two-tier Parent-Child chunks,
+         saves context containers to SQLite Parent Store, and embeds child search vectors
+         in memory-safe batches of 64 into ChromaDB.
+      3. Sets status -> 'ready' with outline preview and metrics.
+    - Images:
+      Analyzes diagrams via vision parser, indexes diagram summary chunks into
+      ChromaDB and Parent Store, and sets status -> 'ready'.
+    - On failure:
+      Sets status -> 'failed' and logs the error in summary.
     """
     logger.info(
         f"Starting background ingestion for artifact '{artifact_id}' ({file_name}, type={file_type}) "
@@ -62,22 +97,15 @@ async def process_artifact_task(
 
     try:
         if file_type == "image":
-            # 1. Vision diagram analysis
+            # 1. State: parsing
+            await _update_artifact_status(artifact_id, "parsing")
             vision_result = analyze_project_diagram(file_path)
             summary = vision_result.get("summary", "")
             chunks = vision_result.get("chunks", [])
 
-            # 2. Update SQLite record with summary
-            async with async_session_factory() as session:
-                stmt = select(ProjectArtifact).where(ProjectArtifact.id == artifact_id)
-                res = await session.execute(stmt)
-                artifact = res.scalar_one_or_none()
-                if artifact:
-                    artifact.summary = summary
-                    artifact.status = "ready"
-                    await session.commit()
+            # 2. State: indexing
+            await _update_artifact_status(artifact_id, "indexing", summary)
 
-            # 3. Index descriptive text chunks into ChromaDB
             if chunks:
                 texts = [c["text"] for c in chunks]
                 metadatas = [
@@ -93,43 +121,62 @@ async def process_artifact_task(
                 ids = [f"{artifact_id}_vision_{i}" for i in range(len(chunks))]
                 add_documents(project_id, texts, metadatas, ids)
 
-        elif file_type in ["pdf", "docx", "note"]:
-            # 1. Document text extraction and recursive sliding-window chunking
-            full_raw_text, chunks = parse_and_chunk_document(
+                # Save parent chunk for diagram
+                parent_chunk = ParentChunk(
+                    id=f"{artifact_id}_parent_vision",
+                    artifact_id=artifact_id,
+                    file_name=file_name,
+                    breadcrumb=f"Diagram: {file_name}",
+                    content=summary,
+                    chunk_index=0,
+                    metadata={"source_type": "diagram"},
+                )
+                save_parent_chunks(project_id, [parent_chunk])
+
+            await _update_artifact_status(artifact_id, "ready", summary)
+
+        elif (
+            file_type in ["pdf", "docx", "note", "code"]
+            or any(
+                file_name.lower().endswith(ext)
+                for ext in [".pdf", ".docx", ".txt", ".md", ".py", ".json", ".csv", ".tex"]
+            )
+        ):
+            # 1. State: parsing (layout-aware extraction)
+            await _update_artifact_status(artifact_id, "parsing")
+            full_raw_text, hierarchical_res = parse_and_chunk_hierarchical(
                 file_path=file_path,
                 artifact_id=artifact_id,
                 file_name=file_name,
+                source_type="document",
             )
 
-            # 2. Store first 300 characters as a preview snippet
+            # 2. State: indexing (save parents to SQLite & embed children in ChromaDB)
+            await _update_artifact_status(artifact_id, "indexing")
+            p_count, c_count = add_hierarchical_documents(project_id, hierarchical_res)
+
+            # 3. Build rich summary with section outline and excerpt
+            unique_crumbs = list(
+                dict.fromkeys(p.breadcrumb for p in hierarchical_res.parents if p.breadcrumb)
+            )
+            outline_preview = " > ".join(unique_crumbs[:4]) if unique_crumbs else "Overview"
             snippet = full_raw_text[:300].strip() if full_raw_text else "No extractable text found."
+            summary = (
+                f"Indexed {p_count} parent context blocks & {c_count} vector search chunks.\n"
+                f"Outline: {outline_preview}\n\n"
+                f"{snippet}"
+            )
 
-            async with async_session_factory() as session:
-                stmt = select(ProjectArtifact).where(ProjectArtifact.id == artifact_id)
-                res = await session.execute(stmt)
-                artifact = res.scalar_one_or_none()
-                if artifact:
-                    artifact.summary = snippet
-                    artifact.status = "ready"
-                    await session.commit()
-
-            # 3. Upsert chunks into ChromaDB
-            if chunks:
-                texts = [c["text"] for c in chunks]
-                metadatas = [c["metadata"] for c in chunks]
-                ids = [f"{artifact_id}_chunk_{c['chunk_index']}" for c in chunks]
-                add_documents(project_id, texts, metadatas, ids)
+            # 4. State: ready
+            await _update_artifact_status(artifact_id, "ready", summary)
 
         else:
-            # Other unsupported binary formats
-            async with async_session_factory() as session:
-                stmt = select(ProjectArtifact).where(ProjectArtifact.id == artifact_id)
-                res = await session.execute(stmt)
-                artifact = res.scalar_one_or_none()
-                if artifact:
-                    artifact.summary = f"Uploaded binary asset ({file_type})."
-                    artifact.status = "ready"
-                    await session.commit()
+            # Unsupported binary asset
+            await _update_artifact_status(
+                artifact_id,
+                "ready",
+                f"Uploaded binary asset ({file_type}).",
+            )
 
         logger.info(f"Artifact '{artifact_id}' ({file_name}) successfully indexed and marked 'ready'.")
 
@@ -138,20 +185,7 @@ async def process_artifact_task(
             f"Ingestion failed for artifact '{artifact_id}' ({file_name}): {exc}",
             exc_info=True,
         )
-        try:
-            async with async_session_factory() as session:
-                stmt = select(ProjectArtifact).where(ProjectArtifact.id == artifact_id)
-                res = await session.execute(stmt)
-                artifact = res.scalar_one_or_none()
-                if artifact:
-                    artifact.status = "failed"
-                    if not artifact.summary:
-                        artifact.summary = f"Processing error: {str(exc)}"
-                    await session.commit()
-        except Exception as db_exc:
-            logger.error(
-                f"Failed to record error status in DB for artifact '{artifact_id}': {db_exc}"
-            )
+        await _update_artifact_status(artifact_id, "failed", f"Processing error: {str(exc)}")
 
 
 @router.get(
@@ -282,6 +316,37 @@ async def upload_artifact(
     )
 
     return artifact
+
+
+@router.get(
+    "/{artifact_id}/status",
+    summary="Get real-time artifact processing status and chunk metrics",
+)
+async def get_artifact_status(
+    project_id: str,
+    artifact_id: str,
+    db: AsyncSession = Depends(get_db),
+):
+    stmt = select(ProjectArtifact).where(
+        ProjectArtifact.id == artifact_id,
+        ProjectArtifact.project_id == project_id,
+    )
+    result = await db.execute(stmt)
+    artifact = result.scalar_one_or_none()
+
+    if not artifact:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Artifact '{artifact_id}' not found in project '{project_id}'",
+        )
+
+    return {
+        "id": artifact.id,
+        "project_id": artifact.project_id,
+        "file_name": artifact.file_name,
+        "status": artifact.status,
+        "summary": artifact.summary,
+    }
 
 
 @router.get(

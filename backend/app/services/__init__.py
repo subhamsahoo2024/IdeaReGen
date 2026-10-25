@@ -7,19 +7,34 @@ from app.services.vector_store import (
     vector_store_service,
     get_project_collection,
     add_documents,
+    add_hierarchical_documents,
     query_project,
+    query_project_hierarchical,
     delete_project_collection,
     delete_artifact_chunks,
     count_project_chunks,
+    save_parent_chunks,
+    get_parent_chunk,
+)
+
+from app.services.chunking import (
+    ChildChunk,
+    HierarchicalChunkResult,
+    ParentChunk,
+    chunk_text,
+    hierarchical_chunk_document,
 )
 
 from app.services.document_parser import (
-    chunk_text,
+    DocumentSection,
+    ParsedDocument,
     extract_document_text,
     extract_text_from_docx,
     extract_text_from_pdf,
     extract_text_from_plain_text,
     parse_and_chunk_document,
+    parse_and_chunk_hierarchical,
+    parse_structured_document,
 )
 
 from app.services.vision_parser import (
@@ -37,17 +52,30 @@ __all__ = [
     "vector_store_service",
     "get_project_collection",
     "add_documents",
+    "add_hierarchical_documents",
     "query_project",
+    "query_project_hierarchical",
     "delete_project_collection",
     "delete_artifact_chunks",
     "count_project_chunks",
-    # Document parser
+    "save_parent_chunks",
+    "get_parent_chunk",
+    # Chunking
+    "ParentChunk",
+    "ChildChunk",
+    "HierarchicalChunkResult",
     "chunk_text",
+    "hierarchical_chunk_document",
+    # Document parser
+    "DocumentSection",
+    "ParsedDocument",
     "extract_document_text",
     "extract_text_from_docx",
     "extract_text_from_pdf",
     "extract_text_from_plain_text",
     "parse_and_chunk_document",
+    "parse_and_chunk_hierarchical",
+    "parse_structured_document",
     # Vision parser
     "analyze_project_diagram",
     "VisionProvider",
@@ -56,3 +84,4 @@ __all__ = [
     "VisionServiceError",
     "VisionProviderError",
 ]
+

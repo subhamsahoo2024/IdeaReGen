@@ -165,6 +165,22 @@ export async function getArtifactPreview(
 }
 
 /**
+ * Retrieves real-time artifact processing status and chunk metrics.
+ */
+export async function getArtifactStatus(
+  projectId: string,
+  artifactId: string
+): Promise<{ id: string; project_id: string; file_name: string; status: string; summary?: string }> {
+  return request<any>(
+    `/api/projects/${encodeURIComponent(projectId)}/artifacts/${encodeURIComponent(artifactId)}/status`,
+    {
+      method: "GET",
+    }
+  );
+}
+
+
+/**
  * Returns direct URL for downloading or rendering the raw artifact file.
  */
 export function getArtifactFileUrl(projectId: string, artifactId: string): string {

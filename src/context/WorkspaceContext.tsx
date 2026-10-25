@@ -16,7 +16,9 @@ import type {
   CreateProjectForm,
   GenerateDocForm,
   GenerationStage,
+  LiteratureReference,
 } from "../types";
+
 import * as api from "../services/api";
 import { toast } from "../components/ui/Toast";
 import { save } from "@tauri-apps/plugin-dialog";
@@ -94,6 +96,42 @@ function normalizeGeneratedDocument(raw: any, projectId: string): GeneratedDocum
       `# ${raw.title}\n\n## Abstract\nSynthesized academic report compiled by Academic Copilot.\n\n## Methodology\nGenerated from analyzed project artifacts and consultation sessions.`,
   };
 }
+
+function normalizeLiteratureReference(raw: any, projectId: string): LiteratureReference {
+  let authorsList: string[] = [];
+  if (Array.isArray(raw.authors)) {
+    authorsList = raw.authors.map((a: any) => (typeof a === "string" ? a : a?.name || String(a)));
+  } else if (typeof raw.authors === "string") {
+    try {
+      const parsed = JSON.parse(raw.authors);
+      if (Array.isArray(parsed)) {
+        authorsList = parsed.map(String);
+      } else {
+        authorsList = [raw.authors];
+      }
+    } catch {
+      authorsList = raw.authors.split(",").map((s: string) => s.trim()).filter(Boolean);
+    }
+  }
+
+  return {
+    id: String(raw.id),
+    projectId: raw.project_id || raw.projectId || projectId,
+    project_id: raw.project_id || raw.projectId || projectId,
+    title: raw.title || "Untitled Paper",
+    authors: authorsList,
+    year: raw.year ?? raw.published_year ?? null,
+    published_year: raw.year ?? raw.published_year ?? null,
+    abstract: raw.abstract || "",
+    url: raw.url || "",
+    doi: raw.doi || null,
+    bibtex: raw.bibtex || "",
+    source: raw.source || "unknown",
+    createdAt: raw.created_at || raw.createdAt || new Date().toISOString(),
+    created_at: raw.created_at || raw.createdAt || new Date().toISOString(),
+  };
+}
+
 
 function normalizeProject(raw: any): Project {
   const id = String(raw.id);
@@ -294,8 +332,15 @@ interface WorkspaceContextValue {
   artifacts: Artifact[];
   messages: ChatMessage[];
   generatedDocuments: GeneratedDocument[];
+  literature: LiteratureReference[];
+  isLiteratureLoading: boolean;
+
+  // Literature Actions
+  fetchLiterature: (projectId?: string) => Promise<void>;
+  searchLiterature: (query: string, maxResults?: number) => Promise<void>;
 
   // Agent State
+
   isAgentTyping: boolean;
   agentStatus: string;
   generationStage: GenerationStage;
@@ -345,6 +390,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [isAgentTyping, setIsAgentTyping] = useState<boolean>(false);
   const [agentStatus, setAgentStatus] = useState<string>(AGENT_STAGES[AGENT_STAGES.length - 1]);
   const [generationStage, setGenerationStage] = useState<GenerationStage>("idle");
+  const [literature, setLiterature] = useState<LiteratureReference[]>([]);
+  const [isLiteratureLoading, setIsLiteratureLoading] = useState<boolean>(false);
+
 
   const agentTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const activeStreamAbortControllerRef = useRef<AbortController | null>(null);
@@ -449,7 +497,59 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     return () => clearInterval(interval);
   }, [isBackendOnline, activeProject?.id, activeProject?.artifacts]);
 
+  // ── Literature Fetching & Management ────────────────────────────────────────
+
+  const fetchLiterature = useCallback(
+    async (projectIdToFetch?: string) => {
+      const targetId = projectIdToFetch || activeProject?.id;
+      if (!targetId) return;
+      if (!isBackendOnline) {
+        setLiterature([]);
+        return;
+      }
+      setIsLiteratureLoading(true);
+      try {
+        const rawRefs = await api.getProjectLiterature(targetId);
+        const normalized = rawRefs.map((r) => normalizeLiteratureReference(r, targetId));
+        setLiterature(normalized);
+      } catch (err) {
+        console.warn("Failed to fetch project literature:", err);
+      } finally {
+        setIsLiteratureLoading(false);
+      }
+    },
+    [activeProject?.id, isBackendOnline]
+  );
+
+  const searchLiterature = useCallback(
+    async (query: string, maxResults: number = 5) => {
+      if (!activeProject?.id || !isBackendOnline) return;
+      setIsLiteratureLoading(true);
+      try {
+        const results = await api.searchProjectLiterature(activeProject.id, query, maxResults);
+        const normalized = results.map((r) => normalizeLiteratureReference(r, activeProject.id));
+        setLiterature(normalized);
+        toast.success(`Discovered & cached ${normalized.length} research paper(s)`);
+      } catch (err: any) {
+        toast.error(`Literature search failed: ${err.message || err}`);
+      } finally {
+        setIsLiteratureLoading(false);
+      }
+    },
+    [activeProject?.id, isBackendOnline]
+  );
+
+  // Synchronize literature whenever active project changes
+  useEffect(() => {
+    if (activeProject?.id) {
+      fetchLiterature(activeProject.id);
+    } else {
+      setLiterature([]);
+    }
+  }, [activeProject?.id, fetchLiterature]);
+
   // ── Actions Implementation ──────────────────────────────────────────────────
+
 
   /**
    * 1. Create Project
@@ -1140,8 +1240,14 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     artifacts: activeArtifacts,
     messages: activeMessages,
     generatedDocuments: activeDocuments,
+    literature,
+    isLiteratureLoading,
+
+    fetchLiterature,
+    searchLiterature,
 
     isAgentTyping,
+
     agentStatus,
     generationStage,
     generationLabel: GEN_LABELS[generationStage],

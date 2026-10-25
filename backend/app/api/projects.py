@@ -11,7 +11,10 @@ from app.db.schemas import (
     ProjectUpdate,
     ProjectResponse,
     ProjectDetailResponse,
+    LiteratureReferenceResponse,
+    LiteratureSearchRequest,
 )
+
 from app.core.storage import ensure_project_storage, delete_project_storage
 from app.services.vector_store import delete_project_collection
 
@@ -245,3 +248,57 @@ async def delete_project(
         pass
 
     return {"status": "deleted", "id": id}
+
+
+@router.get(
+    "/{id}/literature",
+    response_model=List[LiteratureReferenceResponse],
+    status_code=status.HTTP_200_OK,
+    summary="Fetch validated academic literature and references cached for a project",
+)
+async def get_project_literature(
+    id: str,
+    limit: int = Query(default=100, ge=1, le=500),
+    db: AsyncSession = Depends(get_db),
+):
+    stmt = select(Project.id).where(Project.id == id)
+    exists = await db.scalar(stmt)
+    if not exists:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Project with ID '{id}' not found",
+        )
+
+    from app.services.academic_search import async_get_cached_references
+    cached = await async_get_cached_references(id, limit=limit)
+    return cached
+
+
+@router.post(
+    "/{id}/literature/search",
+    response_model=List[LiteratureReferenceResponse],
+    status_code=status.HTTP_200_OK,
+    summary="Search arXiv and Semantic Scholar on-demand and cache references for a project",
+)
+async def search_and_cache_project_literature(
+    id: str,
+    payload: LiteratureSearchRequest,
+    db: AsyncSession = Depends(get_db),
+):
+    stmt = select(Project.id).where(Project.id == id)
+    exists = await db.scalar(stmt)
+    if not exists:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Project with ID '{id}' not found",
+        )
+
+    from app.services.academic_search import async_search_and_cache_literature
+    results = await async_search_and_cache_literature(
+        id,
+        query=payload.query,
+        max_results=payload.max_results,
+        sources=payload.sources,
+    )
+    return results
+

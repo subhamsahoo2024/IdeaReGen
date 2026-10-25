@@ -16,6 +16,7 @@ import { useWorkspace } from "../context/WorkspaceContext";
 import LeftPanel from "../components/workspace/LeftPanel";
 import CenterPanel from "../components/workspace/CenterPanel";
 import RightPanel from "../components/workspace/RightPanel";
+import LiteratureModal from "../components/workspace/LiteratureModal";
 import { toast } from "../components/ui/Toast";
 
 /*
@@ -45,6 +46,10 @@ export default function WorkspaceView() {
     renameProject,
     goHome,
     abortActiveStream,
+    literature,
+    isLiteratureLoading,
+    fetchLiterature,
+    searchLiterature,
   } = useWorkspace();
 
   // Cleanup pending stream on unmount
@@ -55,6 +60,9 @@ export default function WorkspaceView() {
   }, [abortActiveStream]);
 
   const activeProject = activeProjectFromContext || projects.find((p) => p.id === selectedProjectId);
+
+  // Literature modal state
+  const [isLitModalOpen, setIsLitModalOpen] = useState(false);
 
   // Inline rename state
   const [isEditingTitle, setIsEditingTitle] = useState(false);
@@ -216,8 +224,23 @@ export default function WorkspaceView() {
           </div>
         </div>
 
-        {/* Right: Deliverable Type Badge & Active Status */}
+        {/* Right: Literature button, Deliverable Type Badge & Active Status */}
         <div className="flex items-center gap-2.5 flex-shrink-0">
+          <button
+            id="open-literature-modal-btn"
+            onClick={() => setIsLitModalOpen(true)}
+            className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-300 hover:text-white bg-slate-900 hover:bg-slate-800 border border-slate-850 hover:border-slate-700 transition-colors shadow-sm"
+            title="View saved academic literature and citations"
+          >
+            <BookOpen className="w-3.5 h-3.5 text-indigo-400" />
+            <span className="hidden sm:inline">Literature</span>
+            {literature.length > 0 && (
+              <span className="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+                {literature.length}
+              </span>
+            )}
+          </button>
+
           <span
             className={clsx(
               "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-semibold uppercase tracking-wider",
@@ -252,6 +275,17 @@ export default function WorkspaceView() {
         {/* Right pane: Document Generation & Live Preview */}
         <RightPanel projectId={selectedProjectId} />
       </div>
+
+      {/* ── Literature & References Modal ─────────────────────────────────── */}
+      <LiteratureModal
+        open={isLitModalOpen}
+        onClose={() => setIsLitModalOpen(false)}
+        literature={literature}
+        isLoading={isLiteratureLoading}
+        onRefresh={() => fetchLiterature(selectedProjectId)}
+        onSearchDb={(query) => searchLiterature(query)}
+        projectName={activeProject.title}
+      />
     </div>
   );
 }

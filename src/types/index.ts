@@ -15,10 +15,14 @@ export interface Project {
   artifact_count?: number;
   documentCount: number;
   document_count?: number;
+  literatureCount?: number;
+  literature_count?: number;
   artifacts?: Artifact[];
   messages?: ChatMessage[];
   documents?: GeneratedDocument[];
+  literature?: LiteratureReference[];
 }
+
 
 export interface Artifact {
   id: string;
@@ -70,7 +74,25 @@ export interface GeneratedDocument {
   previewContent?: string; // Markdown excerpt for "View Draft" modal
 }
 
+export interface LiteratureReference {
+  id: string;
+  projectId: string;
+  project_id?: string;
+  title: string;
+  authors: string[];
+  year?: number | null;
+  published_year?: number | null;
+  abstract?: string | null;
+  url?: string | null;
+  doi?: string | null;
+  bibtex?: string | null;
+  source: string;
+  createdAt?: string;
+  created_at?: string;
+}
+
 // ─── UI State ──────────────────────────────────────────────────────────────────
+
 
 export type AppView = "home" | "workspace";
 

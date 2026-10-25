@@ -46,6 +46,21 @@ from app.services.vision_parser import (
     analyze_project_diagram,
 )
 
+from app.services.academic_search import (
+    search_arxiv,
+    search_semantic_scholar,
+    save_references,
+    get_cached_references,
+    search_and_cache_literature,
+    init_literature_cache,
+    generate_bibtex_entry,
+    async_search_arxiv,
+    async_search_semantic_scholar,
+    async_save_references,
+    async_get_cached_references,
+    async_search_and_cache_literature,
+)
+
 __all__ = [
     # Vector store
     "VectorStoreService",
@@ -83,5 +98,19 @@ __all__ = [
     "OllamaVisionProvider",
     "VisionServiceError",
     "VisionProviderError",
+    # Academic Search & Literature Cache
+    "search_arxiv",
+    "search_semantic_scholar",
+    "save_references",
+    "get_cached_references",
+    "search_and_cache_literature",
+    "init_literature_cache",
+    "generate_bibtex_entry",
+    "async_search_arxiv",
+    "async_search_semantic_scholar",
+    "async_save_references",
+    "async_get_cached_references",
+    "async_search_and_cache_literature",
 ]
+
 

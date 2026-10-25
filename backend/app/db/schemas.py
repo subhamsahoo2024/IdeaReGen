@@ -1,7 +1,8 @@
 import json
 from datetime import datetime
-from typing import List, Optional, Literal
+from typing import List, Optional, Literal, Union
 from pydantic import BaseModel, Field, field_validator
+
 
 
 # ─── Project Schemas ──────────────────────────────────────────────────────────
@@ -124,3 +125,47 @@ class ProjectDetailResponse(ProjectResponse):
     artifacts: List[ArtifactResponse] = Field(default_factory=list)
     messages: List[ChatMessageResponse] = Field(default_factory=list)
     documents: List[GeneratedDocResponse] = Field(default_factory=list)
+
+
+# ─── Literature Cache Schemas ────────────────────────────────────────────────
+
+class LiteratureReferenceResponse(BaseModel):
+    id: str
+    project_id: str
+    title: str
+    authors: List[str] = Field(default_factory=list)
+    year: Optional[int] = None
+    abstract: Optional[str] = None
+    url: Optional[str] = None
+    doi: Optional[str] = None
+    bibtex: Optional[str] = None
+    source: str = "unknown"
+    created_at: Optional[Union[datetime, str]] = None
+
+    @field_validator("authors", mode="before")
+    @classmethod
+    def parse_authors(cls, v):
+        if isinstance(v, str):
+            try:
+                parsed = json.loads(v)
+                if isinstance(parsed, list):
+                    return parsed
+            except Exception:
+                return [a.strip() for a in v.split(",") if a.strip()]
+        elif isinstance(v, list):
+            return v
+        return []
+
+    class Config:
+        from_attributes = True
+
+
+
+class LiteratureSearchRequest(BaseModel):
+    query: str = Field(..., min_length=1, description="Academic search query or topic keywords")
+    max_results: int = Field(default=5, ge=1, le=25, description="Maximum results per academic database")
+    sources: Optional[List[Literal["arxiv", "semantic_scholar"]]] = Field(
+        default=["arxiv", "semantic_scholar"],
+        description="Academic sources to query",
+    )
+

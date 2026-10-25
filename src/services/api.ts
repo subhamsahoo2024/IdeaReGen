@@ -3,6 +3,8 @@
  * Default URL: http://localhost:8000
  */
 
+import type { LiteratureReference } from "../types";
+
 export const API_BASE_URL =
   (import.meta as any).env?.VITE_API_BASE_URL || "http://localhost:8000";
 
@@ -267,4 +269,42 @@ export async function deleteDocument(
     }
   );
 }
+
+/**
+ * Fetches validated academic literature and references cached for a project.
+ */
+export async function getProjectLiterature(
+  projectId: string,
+  limit: number = 100
+): Promise<LiteratureReference[]> {
+  return request<LiteratureReference[]>(
+    `/api/projects/${encodeURIComponent(projectId)}/literature?limit=${limit}`,
+    {
+      method: "GET",
+    }
+  );
+}
+
+/**
+ * Searches academic databases (arXiv, Semantic Scholar) and caches literature on-demand.
+ */
+export async function searchProjectLiterature(
+  projectId: string,
+  query: string,
+  maxResults: number = 5,
+  sources: ("arxiv" | "semantic_scholar")[] = ["arxiv", "semantic_scholar"]
+): Promise<LiteratureReference[]> {
+  return request<LiteratureReference[]>(
+    `/api/projects/${encodeURIComponent(projectId)}/literature/search`,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        query,
+        max_results: maxResults,
+        sources,
+      }),
+    }
+  );
+}
+
 

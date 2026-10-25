@@ -54,6 +54,13 @@ class Project(Base):
         cascade="all, delete-orphan",
         order_by="GeneratedDocument.created_at.desc()",
     )
+    references: Mapped[List["LiteratureCache"]] = relationship(
+        "LiteratureCache",
+        back_populates="project",
+        cascade="all, delete-orphan",
+        order_by="LiteratureCache.created_at.desc()",
+    )
+
 
 
 class ChatMessage(Base):
@@ -113,3 +120,28 @@ class GeneratedDocument(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
 
     project: Mapped["Project"] = relationship("Project", back_populates="documents")
+
+
+class LiteratureCache(Base):
+    __tablename__ = "literature_cache"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    project_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("projects.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    title: Mapped[str] = mapped_column(Text, nullable=False)
+    authors: Mapped[str] = mapped_column(Text, nullable=False, default="[]")  # JSON string of author names
+    year: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    abstract: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    url: Mapped[Optional[str]] = mapped_column(String(1024), nullable=True)
+    doi: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    bibtex: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    source: Mapped[str] = mapped_column(String(50), nullable=False, default="unknown")  # 'arxiv' | 'semantic_scholar'
+    raw_data: Mapped[Optional[str]] = mapped_column(Text, nullable=True)  # Full JSON payload
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+
+    project: Mapped["Project"] = relationship("Project", back_populates="references")
+

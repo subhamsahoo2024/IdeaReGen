@@ -13,8 +13,27 @@ dist-ssr
 *.local
 backend/venv
 .agents
+
+# Local environment configuration and secrets
+.env
+.env.*
+!.env.example
+backend/.env
+backend/.env.*
+!backend/.env.example
+
+# Python-generated files and local tooling state
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Local vector database
+backend/chroma_db/
+
 workspace/
 backend/data/*.db
+AGENTS.md
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
@@ -25,4 +44,3 @@ backend/data/*.db
 *.njsproj
 *.sln
 *.sw?
-

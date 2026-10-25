@@ -3,7 +3,7 @@
  * Default URL: http://localhost:8000
  */
 
-const API_BASE_URL =
+export const API_BASE_URL =
   (import.meta as any).env?.VITE_API_BASE_URL || "http://localhost:8000";
 
 // ─── Generic Fetch Helper ──────────────────────────────────────────────────────
@@ -141,6 +141,37 @@ export async function uploadArtifact(projectId: string, file: File): Promise<any
 }
 
 /**
+ * Fetches all artifacts for a project.
+ */
+export async function getArtifacts(projectId: string): Promise<any[]> {
+  return request<any[]>(`/api/projects/${encodeURIComponent(projectId)}/artifacts`, {
+    method: "GET",
+  });
+}
+
+/**
+ * Retrieves artifact preview details including AI summary and file URL.
+ */
+export async function getArtifactPreview(
+  projectId: string,
+  artifactId: string
+): Promise<any> {
+  return request<any>(
+    `/api/projects/${encodeURIComponent(projectId)}/artifacts/${encodeURIComponent(artifactId)}/preview`,
+    {
+      method: "GET",
+    }
+  );
+}
+
+/**
+ * Returns direct URL for downloading or rendering the raw artifact file.
+ */
+export function getArtifactFileUrl(projectId: string, artifactId: string): string {
+  return `${API_BASE_URL}/api/projects/${encodeURIComponent(projectId)}/artifacts/${encodeURIComponent(artifactId)}/file`;
+}
+
+/**
  * Deletes an artifact by ID from both disk and the database.
  */
 export async function deleteArtifact(
@@ -203,3 +234,19 @@ export async function generateDocument(
 export function getDownloadUrl(projectId: string, docId: string): string {
   return `${API_BASE_URL}/api/projects/${encodeURIComponent(projectId)}/documents/${encodeURIComponent(docId)}/download`;
 }
+
+/**
+ * Deletes a generated document by ID from disk and database.
+ */
+export async function deleteDocument(
+  projectId: string,
+  docId: string
+): Promise<{ status: string; id: string }> {
+  return request<{ status: string; id: string }>(
+    `/api/projects/${encodeURIComponent(projectId)}/documents/${encodeURIComponent(docId)}`,
+    {
+      method: "DELETE",
+    }
+  );
+}
+

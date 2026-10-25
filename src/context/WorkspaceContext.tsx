@@ -39,7 +39,9 @@ function normalizeArtifact(raw: any, projectId: string): Artifact {
     file_size: raw.file_size || raw.fileSize || "0 KB",
     uploadedAt: raw.uploaded_at || raw.uploadedAt || new Date().toISOString(),
     uploaded_at: raw.uploaded_at || raw.uploadedAt || new Date().toISOString(),
-    previewText: raw.previewText || raw.preview_text || undefined,
+    previewText: raw.previewText || raw.preview_text || raw.summary || undefined,
+    status: (raw.status as "indexing" | "ready" | "failed") || "ready",
+    summary: raw.summary || undefined,
   };
 }
 
@@ -305,6 +307,7 @@ interface WorkspaceContextValue {
   handleBackToHome: () => Promise<void>;
   handleUploadFile: (file: File) => Promise<void>;
   handleDeleteArtifact: (artifactId: string) => Promise<void>;
+  handleDeleteDocument: (docId: string) => Promise<void>;
   handleSendMessage: (content: string) => Promise<void>;
   handleGenerateDoc: (config: GenerateDocForm & { title?: string }) => Promise<void>;
   handleDownloadDoc: (arg1: string, arg2?: string, arg3?: string) => Promise<void>;
@@ -316,6 +319,7 @@ interface WorkspaceContextValue {
   goHome: () => void;
   uploadArtifacts: (projectId: string, files: File[]) => void;
   deleteArtifact: (id: string) => void;
+  deleteDocument: (id: string) => void;
   sendChatMessage: (projectId: string, content: string) => void;
   generateDocument: (projectId: string, form: GenerateDocForm) => void;
   downloadDocument: (doc: GeneratedDocument, format: "pdf" | "docx") => Promise<void>;
@@ -392,6 +396,33 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       refreshProjectsList();
     }
   }, [searchQuery, isBackendOnline, refreshProjectsList]);
+
+  // Reactive polling while any artifact in the active project is indexing
+  useEffect(() => {
+    if (!isBackendOnline || !activeProject) return;
+    const hasIndexing = activeProject.artifacts?.some((a) => a.status === "indexing");
+    if (!hasIndexing) return;
+
+    const interval = setInterval(async () => {
+      try {
+        const details = await api.getProjectDetails(activeProject.id);
+        const normalized = normalizeProject(details);
+        setActiveProject((prev) => {
+          if (!prev || prev.id !== activeProject.id) return prev;
+          return {
+            ...prev,
+            artifacts: normalized.artifacts,
+            artifactCount: normalized.artifactCount,
+            artifact_count: normalized.artifact_count,
+          };
+        });
+      } catch (err) {
+        console.warn("Artifact indexing polling error:", err);
+      }
+    }, 2500);
+
+    return () => clearInterval(interval);
+  }, [isBackendOnline, activeProject?.id, activeProject?.artifacts]);
 
   // ── Actions Implementation ──────────────────────────────────────────────────
 
@@ -896,6 +927,49 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   );
 
   /**
+   * 9. Delete Generated Document
+   */
+  const handleDeleteDocument = useCallback(
+    async (docId: string) => {
+      if (!activeProject) return;
+
+      if (isBackendOnline) {
+        try {
+          await api.deleteDocument(activeProject.id, docId);
+        } catch (err: any) {
+          console.warn("Failed to delete document on backend:", err.message);
+        }
+      }
+
+      setActiveProject((prev) => {
+        if (!prev) return null;
+        const updatedDocs = (prev.documents || []).filter((d) => d.id !== docId);
+        return {
+          ...prev,
+          documents: updatedDocs,
+          documentCount: updatedDocs.length,
+          document_count: updatedDocs.length,
+        };
+      });
+
+      setProjects((prev) =>
+        prev.map((p) =>
+          p.id === activeProject.id
+            ? {
+                ...p,
+                documentCount: Math.max(0, (p.documentCount || 1) - 1),
+                document_count: Math.max(0, (p.document_count || 1) - 1),
+              }
+            : p
+        )
+      );
+
+      toast.success("Document deleted");
+    },
+    [activeProject, isBackendOnline]
+  );
+
+  /**
    * 9. Rename Project
    */
   const handleRenameProject = useCallback(
@@ -1001,6 +1075,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     [handleDownloadDoc, activeProject]
   );
 
+  const deleteDocument = useCallback(
+    (id: string) => {
+      handleDeleteDocument(id);
+    },
+    [handleDeleteDocument]
+  );
+
   const renameProject = useCallback(
     (id: string, newTitle: string) => {
       handleRenameProject(id, newTitle);
@@ -1044,6 +1125,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     handleBackToHome,
     handleUploadFile,
     handleDeleteArtifact,
+    handleDeleteDocument,
     handleSendMessage,
     handleGenerateDoc,
     handleDownloadDoc,
@@ -1054,6 +1136,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     goHome,
     uploadArtifacts,
     deleteArtifact,
+    deleteDocument,
     sendChatMessage,
     generateDocument,
     downloadDocument,

@@ -1,5 +1,5 @@
 from typing import AsyncGenerator
-from sqlalchemy import event
+from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import (
     AsyncSession,
     async_sessionmaker,
@@ -55,7 +55,19 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
 
 async def init_db() -> None:
     """
-    Creates all database tables on application startup.
+    Creates all database tables on application startup and ensures schema columns exist.
     """
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+
+        def _migrate_columns(sync_conn):
+            res = sync_conn.execute(text("PRAGMA table_info(project_artifacts);"))
+            cols = [row[1] for row in res.fetchall()]
+            if "status" not in cols:
+                sync_conn.execute(
+                    text("ALTER TABLE project_artifacts ADD COLUMN status VARCHAR(20) DEFAULT 'ready';")
+                )
+            if "summary" not in cols:
+                sync_conn.execute(text("ALTER TABLE project_artifacts ADD COLUMN summary TEXT;"))
+
+        await conn.run_sync(_migrate_columns)

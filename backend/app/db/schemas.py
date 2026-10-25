@@ -43,9 +43,17 @@ class ArtifactResponse(BaseModel):
     file_path: str
     file_size: str
     uploaded_at: datetime
+    status: str = "indexing"
+    summary: Optional[str] = None
 
     class Config:
         from_attributes = True
+
+
+class ArtifactPreviewResponse(ArtifactResponse):
+    file_url: str
+    content: Optional[str] = None
+
 
 
 # ─── Chat Message Schemas ────────────────────────────────────────────────────

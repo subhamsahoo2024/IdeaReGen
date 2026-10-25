@@ -179,3 +179,42 @@ async def download_document(
         media_type=media_type,
         filename=download_filename,
     )
+
+
+@router.delete(
+    "/{doc_id}",
+    status_code=status.HTTP_200_OK,
+    summary="Delete a generated document deliverable from disk and database",
+)
+async def delete_document(
+    project_id: str,
+    doc_id: str,
+    db: AsyncSession = Depends(get_db),
+):
+    stmt = select(GeneratedDocument).where(
+        GeneratedDocument.id == doc_id,
+        GeneratedDocument.project_id == project_id,
+    )
+    result = await db.execute(stmt)
+    doc = result.scalar_one_or_none()
+
+    if not doc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Document '{doc_id}' not found in project '{project_id}'",
+        )
+
+    # 1. Remove compiled file from disk if it exists
+    file_path = Path(doc.file_path)
+    if file_path.exists() and file_path.is_file():
+        try:
+            file_path.unlink(missing_ok=True)
+        except Exception:
+            pass
+
+    # 2. Remove row from database
+    await db.delete(doc)
+    await db.commit()
+
+    return {"status": "deleted", "id": doc_id}
+

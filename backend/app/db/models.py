@@ -89,6 +89,8 @@ class ProjectArtifact(Base):
     file_path: Mapped[str] = mapped_column(String(1024), nullable=False)
     file_size: Mapped[str] = mapped_column(String(50), nullable=False)  # e.g., "1.2 MB"
     uploaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="indexing")  # 'indexing' | 'ready' | 'failed'
+    summary: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
     project: Mapped["Project"] = relationship("Project", back_populates="artifacts")
 

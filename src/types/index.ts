@@ -35,6 +35,9 @@ export interface Artifact {
   uploadedAt: string;
   uploaded_at?: string;
   previewText?: string; // excerpt for document preview
+  status?: "indexing" | "ready" | "failed";
+  summary?: string;
+  content?: string;
 }
 
 export interface ChatMessage {

@@ -13,6 +13,7 @@ from app.db.schemas import (
     ProjectDetailResponse,
 )
 from app.core.storage import ensure_project_storage, delete_project_storage
+from app.services.vector_store import delete_project_collection
 
 router = APIRouter(prefix="/projects", tags=["projects"])
 
@@ -235,7 +236,12 @@ async def delete_project(
     try:
         delete_project_storage(id)
     except Exception as exc:
-        # DB deletion succeeded; log or notify storage warning
+        pass
+
+    # Wipe ChromaDB vector collection
+    try:
+        delete_project_collection(id)
+    except Exception as exc:
         pass
 
     return {"status": "deleted", "id": id}

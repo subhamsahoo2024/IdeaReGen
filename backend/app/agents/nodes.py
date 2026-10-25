@@ -3,6 +3,7 @@ Specialized LangGraph Nodes for Continuous Academic Copilot.
 Includes Intent Routing, Two-Stage Hierarchical Vector Retrieval, Autonomous Tool Execution, and Prompt Assembly.
 """
 import asyncio
+import json
 import logging
 import re
 from typing import Any, Dict, List
@@ -18,10 +19,18 @@ from app.agents.model_provider import (
     get_llm_with_tools,
 )
 from app.agents.prompts import (
+    LITERATURE_QUERY_PROMPT,
     ROUTER_SYSTEM_PROMPT,
     build_mentor_messages,
+    build_novelty_messages,
 )
 from app.agents.state import AgentState, IntentType, current_project_id_var
+from app.services.academic_search import (
+    save_literature_references,
+    score_and_filter_papers,
+    search_arxiv,
+    search_semantic_scholar,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -483,12 +492,220 @@ def route_after_agent(state: AgentState) -> str:
     return "response_node"
 
 
+# ─── Phase 4: Autonomous Literature Review Nodes ──────────────────────────────
+
+async def literature_query_node(state: AgentState) -> Dict[str, Any]:
+    """
+    Phase 4 Node 1: Prompts the LLM to inspect project context and generate
+    2-3 structured academic search queries:
+      - Query 1: Focus on core application + domain (e.g., 'wildfire perimeter tracking UAV')
+      - Query 2: Focus on specific technical methodology (e.g., 'edge thermal semantic segmentation micro-UAV')
+      - Query 3: Focus on communication/system constraints (e.g., 'FANET opportunistic routing GPS-denied')
+    """
+    project_id = state.get("project_id", "")
+    if project_id:
+        current_project_id_var.set(project_id)
+
+    current_query = (state.get("current_query") or "").strip()
+    retrieved_context = state.get("retrieved_context", [])
+    context_str = "\n".join(retrieved_context[:3]) if retrieved_context else "No prior documents uploaded."
+
+    prompt_content = (
+        f"{LITERATURE_QUERY_PROMPT}\n\n"
+        f"Project Context & Architecture Excerpts:\n{context_str}\n\n"
+        f"User Query / Focus:\n{current_query}\n\n"
+        f"Generate the 2-3 academic search queries as a JSON array of strings:"
+    )
+
+    queries: List[str] = []
+    # 1. Attempt primary LLM query generation
+    try:
+        llm = get_llm(streaming=False, temperature=0.2)
+        resp = await asyncio.wait_for(
+            llm.ainvoke([HumanMessage(content=prompt_content)]),
+            timeout=8.0,
+        )
+        content = resp.content if isinstance(resp.content, str) else str(resp.content)
+        match = re.search(r"\[[\s\S]*?\]", content)
+        if match:
+            parsed = json.loads(match.group(0))
+            if isinstance(parsed, list):
+                queries = [re.sub(r"[^\w\s-]", "", str(q)).strip() for q in parsed if str(q).strip()]
+    except Exception as exc:
+        logger.warning(f"Primary LLM query generation failed ({exc}). Trying fallback...")
+        try:
+            fb_llm = get_fallback_llm(streaming=False, temperature=0.2)
+            if fb_llm:
+                resp = await asyncio.wait_for(
+                    fb_llm.ainvoke([HumanMessage(content=prompt_content)]),
+                    timeout=8.0,
+                )
+                content = resp.content if isinstance(resp.content, str) else str(resp.content)
+                match = re.search(r"\[[\s\S]*?\]", content)
+                if match:
+                    parsed = json.loads(match.group(0))
+                    if isinstance(parsed, list):
+                        queries = [re.sub(r"[^\w\s-]", "", str(q)).strip() for q in parsed if str(q).strip()]
+        except Exception as fb_exc:
+            logger.warning(f"Fallback LLM query generation failed: {fb_exc}")
+
+    # Heuristic fallback if LLM returned fewer than 2 queries
+    if len(queries) < 2:
+        extracted = _extract_search_query(current_query, state)
+        heuristic_queries = [
+            extracted,
+            f"{extracted} methodology",
+            f"{extracted} architecture constraints",
+        ]
+        seen = set(queries)
+        for hq in heuristic_queries:
+            if hq not in seen:
+                queries.append(hq)
+                seen.add(hq)
+
+    queries = queries[:3]
+    logger.info(f"Generated {len(queries)} structured literature queries: {queries}")
+    return {"search_queries": queries}
+
+
+async def academic_retrieval_node(state: AgentState) -> Dict[str, Any]:
+    """
+    Phase 4 Node 2: Executes generated queries across arXiv and Semantic Scholar,
+    deduplicates candidates, scores and filters them against the project context,
+    persists accepted papers in SQLite, and formats summaries with [@citation_key].
+    """
+    project_id = state.get("project_id", "")
+    if project_id:
+        current_project_id_var.set(project_id)
+
+    search_queries = state.get("search_queries") or []
+    if not search_queries:
+        search_queries = [_extract_search_query(state.get("current_query", ""), state)]
+
+    logger.info(f"Executing academic retrieval across arXiv and Semantic Scholar for queries: {search_queries}")
+
+    all_raw_papers: List[Dict[str, Any]] = []
+    for q in search_queries:
+        clean_q = q.strip()
+        if not clean_q:
+            continue
+        try:
+            arxiv_res = await asyncio.to_thread(search_arxiv, clean_q, 3)
+            all_raw_papers.extend(arxiv_res)
+        except Exception as a_exc:
+            logger.warning(f"arXiv search error for query '{clean_q}': {a_exc}")
+
+        try:
+            s2_res = await asyncio.to_thread(search_semantic_scholar, clean_q, 3)
+            all_raw_papers.extend(s2_res)
+        except Exception as s2_exc:
+            logger.warning(f"Semantic Scholar search error for query '{clean_q}': {s2_exc}")
+
+    # Deduplicate candidates across queries by normalized title
+    deduped: List[Dict[str, Any]] = []
+    seen_titles = set()
+    for p in all_raw_papers:
+        title = (p.get("title") or "").strip()
+        norm_t = re.sub(r"[^a-z0-9]", "", title.lower())
+        if norm_t and norm_t not in seen_titles:
+            seen_titles.add(norm_t)
+            deduped.append(p)
+
+    logger.info(f"Retrieved {len(deduped)} unique candidate papers across all queries.")
+
+    # Build project context for embedding-based relevance scoring
+    retrieved_context = state.get("retrieved_context", [])
+    problem_statement = "\n".join(retrieved_context) if retrieved_context else state.get("current_query", "")
+
+    # Score and filter papers using local CPU embedding similarity
+    scored_papers = score_and_filter_papers(problem_statement, deduped, threshold=0.65)
+    logger.info(f"Filtered {len(scored_papers)} validated papers (threshold >= 0.65).")
+
+    # Persist validated papers to SQLite literature_cache
+    if project_id and scored_papers:
+        try:
+            save_literature_references(project_id, scored_papers)
+            logger.info(f"Persisted {len(scored_papers)} papers to SQLite for project '{project_id}'")
+        except Exception as db_exc:
+            logger.warning(f"Failed to persist literature references to SQLite: {db_exc}")
+
+    # Build formatted paper summaries containing standardized citation tokens [@citation_key]
+    summary_blocks: List[str] = []
+    for idx, p in enumerate(scored_papers[:6], start=1):
+        cite_key = p.get("citation_key") or f"ref{idx}"
+        authors_list = p.get("authors") or []
+        authors_str = ", ".join(authors_list[:3])
+        if len(authors_list) > 3:
+            authors_str += " et al."
+        if not authors_str:
+            authors_str = "Unknown Authors"
+
+        year_str = str(p.get("year") or p.get("published_year") or "N/A")
+        venue_str = p.get("venue") or "arXiv"
+        category_str = p.get("category", "methodology").upper()
+        score_val = p.get("relevance_score", 0.0)
+        abstract = p.get("abstract") or "No abstract available."
+        abstract_snippet = abstract[:350] + ("..." if len(abstract) > 350 else "")
+
+        summary_blocks.append(
+            f"Paper [{idx}] - Token: `[@{cite_key}]`\n"
+            f"  Title: {p.get('title')}\n"
+            f"  Authors: {authors_str} ({year_str})\n"
+            f"  Venue: {venue_str} | Classification: [{category_str}] | Relevance Score: {score_val:.2f}\n"
+            f"  URL: {p.get('url') or 'N/A'}\n"
+            f"  DOI: {p.get('doi') or 'N/A'}\n"
+            f"  Abstract Excerpt: {abstract_snippet}"
+        )
+
+    formatted_summary = (
+        "\n\n".join(summary_blocks)
+        if summary_blocks
+        else "No relevant peer-reviewed literature found matching the search criteria."
+    )
+
+    return {
+        "retrieved_papers": scored_papers,
+        "literature_summary": formatted_summary,
+    }
+
+
+async def novelty_benchmarking_node(state: AgentState) -> Dict[str, Any]:
+    """
+    Phase 4 Node 3: Benchmarks project architecture alongside top retrieved baseline papers.
+    Constructs assembled messages for the LLM stream to synthesize the comparative review
+    and the structured 4-column markdown comparison matrix:
+    [Architectural Dimension, Existing Literature Baseline, Proposed Project Approach, Defensible Novelty Advantage]
+    """
+    raw_history = state.get("messages", [])
+    history = raw_history[-4:] if raw_history else []
+    current_query = state.get("current_query", "")
+    retrieved_context = state.get("retrieved_context", [])
+    literature_summary = state.get("literature_summary", "")
+
+    assembled_messages = build_novelty_messages(
+        history=history,
+        current_query=current_query,
+        retrieved_context=retrieved_context,
+        literature_summary=literature_summary,
+    )
+
+    logger.info("Assembled novelty benchmarking messages for stream execution.")
+    return {
+        "assembled_messages": assembled_messages,
+        "literature_summary": literature_summary,
+    }
+
+
 async def response_node(state: AgentState) -> Dict[str, Any]:
     """
     Finalizes the assembled prompt messages for streaming.
+    If novelty_benchmarking_node set assembled_messages, preserve it.
     If tool_node executed, state['messages'] includes the ToolMessages containing
     verified paper results from arXiv and Semantic Scholar.
     """
+    if state.get("assembled_messages"):
+        return {"assembled_messages": state["assembled_messages"]}
+
     msgs = state.get("messages", [])
     if msgs:
         return {"assembled_messages": msgs}

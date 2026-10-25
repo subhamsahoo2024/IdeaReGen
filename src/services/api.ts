@@ -307,4 +307,45 @@ export async function searchProjectLiterature(
   );
 }
 
+/**
+ * Exports consolidated .bib file for project references.
+ */
+export async function exportProjectBibtex(projectId: string): Promise<string> {
+  const url = `${API_BASE_URL}/api/projects/${encodeURIComponent(projectId)}/literature/export-bib`;
+  const resp = await fetch(url);
+  if (!resp.ok) {
+    throw new Error(`Failed to export bibtex (${resp.status})`);
+  }
+  return await resp.text();
+}
+
+/**
+ * Removes an academic paper from the project literature cache.
+ */
+export async function deleteProjectLiterature(
+  projectId: string,
+  paperId: string
+): Promise<{ status: string; paper_id: string }> {
+  return request<{ status: string; paper_id: string }>(
+    `/api/projects/${encodeURIComponent(projectId)}/literature/${encodeURIComponent(paperId)}`,
+    {
+      method: "DELETE",
+    }
+  );
+}
+
+/**
+ * Clears all saved academic literature references for a project completely.
+ */
+export async function clearProjectLiterature(
+  projectId: string
+): Promise<{ status: string; deleted_count: number; project_id: string }> {
+  return request<{ status: string; deleted_count: number; project_id: string }>(
+    `/api/projects/${encodeURIComponent(projectId)}/literature`,
+    {
+      method: "DELETE",
+    }
+  );
+}
+
 

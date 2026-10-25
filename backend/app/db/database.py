@@ -70,4 +70,17 @@ async def init_db() -> None:
             if "summary" not in cols:
                 sync_conn.execute(text("ALTER TABLE project_artifacts ADD COLUMN summary TEXT;"))
 
+            # Migrate literature_cache columns if missing
+            res_lit = sync_conn.execute(text("PRAGMA table_info(literature_cache);"))
+            lit_cols = [row[1] for row in res_lit.fetchall()]
+            if lit_cols:
+                if "citation_key" not in lit_cols:
+                    sync_conn.execute(text("ALTER TABLE literature_cache ADD COLUMN citation_key VARCHAR(100);"))
+                if "venue" not in lit_cols:
+                    sync_conn.execute(text("ALTER TABLE literature_cache ADD COLUMN venue VARCHAR(255) DEFAULT 'arXiv';"))
+                if "relevance_score" not in lit_cols:
+                    sync_conn.execute(text("ALTER TABLE literature_cache ADD COLUMN relevance_score FLOAT DEFAULT 0.0;"))
+                if "category" not in lit_cols:
+                    sync_conn.execute(text("ALTER TABLE literature_cache ADD COLUMN category VARCHAR(50) DEFAULT 'methodology';"))
+
         await conn.run_sync(_migrate_columns)

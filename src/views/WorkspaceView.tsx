@@ -50,6 +50,8 @@ export default function WorkspaceView() {
     isLiteratureLoading,
     fetchLiterature,
     searchLiterature,
+    removeLiteratureReference,
+    clearAllLiterature,
   } = useWorkspace();
 
   // Cleanup pending stream on unmount
@@ -284,6 +286,12 @@ export default function WorkspaceView() {
         isLoading={isLiteratureLoading}
         onRefresh={() => fetchLiterature(selectedProjectId)}
         onSearchDb={(query) => searchLiterature(query)}
+        onDeletePaper={removeLiteratureReference}
+        onClearAll={() => {
+          if (window.confirm("Are you sure you want to remove all saved references for this project completely?")) {
+            clearAllLiterature();
+          }
+        }}
         projectName={activeProject.title}
       />
     </div>

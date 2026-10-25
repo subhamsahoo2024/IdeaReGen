@@ -1,6 +1,12 @@
 # db package
 from app.db.database import Base, engine, get_db, init_db
-from app.db.models import Project, ChatMessage, ProjectArtifact, GeneratedDocument
+from app.db.models import (
+    Project,
+    ChatMessage,
+    ProjectArtifact,
+    GeneratedDocument,
+    LiteratureReference,
+)
 
 __all__ = [
     "Base",
@@ -11,4 +17,5 @@ __all__ = [
     "ChatMessage",
     "ProjectArtifact",
     "GeneratedDocument",
+    "LiteratureReference",
 ]

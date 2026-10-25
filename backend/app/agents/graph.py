@@ -15,7 +15,10 @@ from app.agents.model_provider import (
     get_llm_with_tools,
 )
 from app.agents.nodes import (
+    academic_retrieval_node,
     agent_reasoning_node,
+    literature_query_node,
+    novelty_benchmarking_node,
     response_node,
     retrieval_node,
     route_after_agent,
@@ -47,35 +50,69 @@ def _extract_chunk_text(chunk) -> str:
     return ""
 
 
+def route_after_retrieval(state: AgentState) -> str:
+    """
+    Routes to dedicated Phase 4 literature review & novelty benchmarking pipeline
+    if intent is 'literature_review'; otherwise routes to standard agent_reasoning.
+    """
+    intent = state.get("intent", "general")
+    if intent == "literature_review":
+        return "literature_query"
+    return "agent_reasoning"
+
+
 def create_agent_graph():
     """
     Constructs and compiles the continuous agentic copilot LangGraph workflow:
-    START -> router -> retrieval -> agent_reasoning
-                                           │
-                                  (has tool calls?)
-                                   /              \
-                                  v                v
-                              tool_node      response_node
-                                  │                ^
-                                  └────────────────┘
-                                           │
-                                          END
+    START -> router -> retrieval
+                           │
+                 (intent == 'literature_review'?)
+                  /                           \
+                 v                             v
+           literature_query              agent_reasoning
+                 │                             │
+                 v                    (has tool calls?)
+           academic_retrieval           /              \
+                 │                     v                v
+                 v                 tool_node      response_node
+           novelty_benchmarking        │                ^
+                 │                     └────────────────┘
+                 └─────────────────────────────┘
+                               │
+                              END
     """
     workflow = StateGraph(AgentState)
 
     # Register graph nodes
     workflow.add_node("router", router_node)
     workflow.add_node("retrieval", retrieval_node)
+    workflow.add_node("literature_query", literature_query_node)
+    workflow.add_node("academic_retrieval", academic_retrieval_node)
+    workflow.add_node("novelty_benchmarking", novelty_benchmarking_node)
     workflow.add_node("agent_reasoning", agent_reasoning_node)
     workflow.add_node("tool_node", tool_node)
     workflow.add_node("response_node", response_node)
 
-    # Define execution edges
+    # Initial routing & hierarchical retrieval
     workflow.add_edge(START, "router")
     workflow.add_edge("router", "retrieval")
-    workflow.add_edge("retrieval", "agent_reasoning")
 
-    # Conditional routing: if tool calls are present -> tool_node, else response_node
+    # Conditional branching after retrieval:
+    workflow.add_conditional_edges(
+        "retrieval",
+        route_after_retrieval,
+        {
+            "literature_query": "literature_query",
+            "agent_reasoning": "agent_reasoning",
+        },
+    )
+
+    # Phase 4 Literature Review & Novelty Benchmarking Pipeline
+    workflow.add_edge("literature_query", "academic_retrieval")
+    workflow.add_edge("academic_retrieval", "novelty_benchmarking")
+    workflow.add_edge("novelty_benchmarking", "response_node")
+
+    # Standard Agent Reasoning Pipeline (with tool execution support)
     workflow.add_conditional_edges(
         "agent_reasoning",
         route_after_agent,
@@ -84,8 +121,6 @@ def create_agent_graph():
             "response_node": "response_node",
         },
     )
-
-    # Return to response_node after tool execution
     workflow.add_edge("tool_node", "response_node")
     workflow.add_edge("response_node", END)
 

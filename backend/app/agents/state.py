@@ -36,4 +36,8 @@ class AgentState(TypedDict, total=False):
     retrieved_context: List[str]
     intent: str
     assembled_messages: Optional[List[Any]]
+    search_queries: Optional[List[str]]
+    retrieved_papers: Optional[List[Dict[str, Any]]]
+    novelty_matrix: Optional[str]
+    literature_summary: Optional[str]
 

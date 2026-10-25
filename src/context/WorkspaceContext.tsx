@@ -114,18 +114,29 @@ function normalizeLiteratureReference(raw: any, projectId: string): LiteratureRe
     }
   }
 
+  const citeKey = raw.citation_key || raw.citationKey || "";
+  const relevance = raw.relevance_score ?? raw.relevanceScore ?? 0.0;
+  const venue = raw.venue || (raw.source === "arxiv" ? "arXiv" : "Academic Publication");
+  const category = raw.category || "methodology";
+
   return {
     id: String(raw.id),
     projectId: raw.project_id || raw.projectId || projectId,
     project_id: raw.project_id || raw.projectId || projectId,
+    citationKey: citeKey,
+    citation_key: citeKey,
     title: raw.title || "Untitled Paper",
     authors: authorsList,
     year: raw.year ?? raw.published_year ?? null,
     published_year: raw.year ?? raw.published_year ?? null,
+    venue,
     abstract: raw.abstract || "",
     url: raw.url || "",
     doi: raw.doi || null,
     bibtex: raw.bibtex || "",
+    relevanceScore: Number(relevance),
+    relevance_score: Number(relevance),
+    category,
     source: raw.source || "unknown",
     createdAt: raw.created_at || raw.createdAt || new Date().toISOString(),
     created_at: raw.created_at || raw.createdAt || new Date().toISOString(),
@@ -338,6 +349,8 @@ interface WorkspaceContextValue {
   // Literature Actions
   fetchLiterature: (projectId?: string) => Promise<void>;
   searchLiterature: (query: string, maxResults?: number) => Promise<void>;
+  removeLiteratureReference: (paperId: string) => Promise<void>;
+  clearAllLiterature: () => Promise<void>;
 
   // Agent State
 
@@ -374,6 +387,8 @@ interface WorkspaceContextValue {
   deleteProject: (id: string) => void;
   renameProject: (id: string, newTitle: string) => void;
   refreshProjects: () => Promise<void>;
+  deleteLiterature: (paperId: string) => Promise<void>;
+  deleteLiteratureReference: (paperId: string) => Promise<void>;
 }
 
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
@@ -538,6 +553,38 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     },
     [activeProject?.id, isBackendOnline]
   );
+
+  const removeLiteratureReference = useCallback(
+    async (paperId: string) => {
+      if (!activeProject?.id) return;
+      try {
+        await api.deleteProjectLiterature(activeProject.id, paperId);
+        setLiterature((prev) =>
+          prev.filter(
+            (p) =>
+              p.id !== paperId &&
+              p.citation_key !== paperId &&
+              p.citationKey !== paperId
+          )
+        );
+        toast.success("Reference removed from project literature");
+      } catch (err: any) {
+        toast.error(`Failed to delete reference: ${err.message || err}`);
+      }
+    },
+    [activeProject?.id]
+  );
+
+  const clearAllLiterature = useCallback(async () => {
+    if (!activeProject?.id) return;
+    try {
+      await api.clearProjectLiterature(activeProject.id);
+      setLiterature([]);
+      toast.success("All saved references removed completely");
+    } catch (err: any) {
+      toast.error(`Failed to clear references: ${err.message || err}`);
+    }
+  }, [activeProject?.id]);
 
   // Synchronize literature whenever active project changes
   useEffect(() => {
@@ -1245,6 +1292,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
     fetchLiterature,
     searchLiterature,
+    removeLiteratureReference,
+    clearAllLiterature,
 
     isAgentTyping,
 
@@ -1278,6 +1327,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     deleteProject,
     renameProject,
     refreshProjects: refreshProjectsList,
+    deleteLiterature: removeLiteratureReference,
+    deleteLiteratureReference: removeLiteratureReference,
   };
 
   return (

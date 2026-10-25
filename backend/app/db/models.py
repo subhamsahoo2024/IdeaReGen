@@ -1,13 +1,15 @@
 import uuid
 from datetime import datetime, timezone
-from typing import List, Optional
+from typing import Any, List, Optional
 
 from sqlalchemy import (
     String,
     Text,
     Integer,
+    Float,
     DateTime,
     ForeignKey,
+    Index,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -54,11 +56,11 @@ class Project(Base):
         cascade="all, delete-orphan",
         order_by="GeneratedDocument.created_at.desc()",
     )
-    references: Mapped[List["LiteratureCache"]] = relationship(
-        "LiteratureCache",
+    references: Mapped[List["LiteratureReference"]] = relationship(
+        "LiteratureReference",
         back_populates="project",
         cascade="all, delete-orphan",
-        order_by="LiteratureCache.created_at.desc()",
+        order_by="LiteratureReference.relevance_score.desc(), LiteratureReference.created_at.desc()",
     )
 
 
@@ -122,8 +124,12 @@ class GeneratedDocument(Base):
     project: Mapped["Project"] = relationship("Project", back_populates="documents")
 
 
-class LiteratureCache(Base):
+class LiteratureReference(Base):
     __tablename__ = "literature_cache"
+    __table_args__ = (
+        Index("idx_lit_project_title", "project_id", "title"),
+        Index("idx_lit_project_citekey", "project_id", "citation_key"),
+    )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
     project_id: Mapped[str] = mapped_column(
@@ -132,16 +138,33 @@ class LiteratureCache(Base):
         nullable=False,
         index=True,
     )
-    title: Mapped[str] = mapped_column(Text, nullable=False)
+    citation_key: Mapped[Optional[str]] = mapped_column(String(100), nullable=True, index=True)
+    title: Mapped[str] = mapped_column(String(500), nullable=False, index=True)
     authors: Mapped[str] = mapped_column(Text, nullable=False, default="[]")  # JSON string of author names
     year: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    venue: Mapped[Optional[str]] = mapped_column(String(255), nullable=True, default="arXiv")
     abstract: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    url: Mapped[Optional[str]] = mapped_column(String(1024), nullable=True)
     doi: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    url: Mapped[Optional[str]] = mapped_column(String(1024), nullable=True)
     bibtex: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    relevance_score: Mapped[Optional[float]] = mapped_column(Float, nullable=True, default=0.0)
+    category: Mapped[Optional[str]] = mapped_column(String(50), nullable=True, default="methodology")  # 'baseline' | 'methodology' | 'tangential'
     source: Mapped[str] = mapped_column(String(50), nullable=False, default="unknown")  # 'arxiv' | 'semantic_scholar'
     raw_data: Mapped[Optional[str]] = mapped_column(Text, nullable=True)  # Full JSON payload
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
 
     project: Mapped["Project"] = relationship("Project", back_populates="references")
+
+    def __getitem__(self, key: str) -> Any:
+        return getattr(self, key)
+
+    def __contains__(self, key: str) -> bool:
+        return hasattr(self, key)
+
+    def get(self, key: str, default: Any = None) -> Any:
+        return getattr(self, key, default)
+
+
+# Backwards compatibility alias
+LiteratureCache = LiteratureReference
 

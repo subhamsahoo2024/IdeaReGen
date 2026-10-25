@@ -132,13 +132,17 @@ class ProjectDetailResponse(ProjectResponse):
 class LiteratureReferenceResponse(BaseModel):
     id: str
     project_id: str
+    citation_key: Optional[str] = None
     title: str
     authors: List[str] = Field(default_factory=list)
     year: Optional[int] = None
+    venue: Optional[str] = "arXiv"
     abstract: Optional[str] = None
     url: Optional[str] = None
     doi: Optional[str] = None
     bibtex: Optional[str] = None
+    relevance_score: Optional[float] = 0.0
+    category: Optional[str] = "methodology"
     source: str = "unknown"
     created_at: Optional[Union[datetime, str]] = None
 

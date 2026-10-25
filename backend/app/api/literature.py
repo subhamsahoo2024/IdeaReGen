@@ -1,0 +1,212 @@
+"""
+FastAPI REST Router for Academic Literature, Benchmarking & Citations (Phase 4).
+
+Endpoints:
+- GET    /api/projects/{project_id}/literature: Fetch validated literature sorted by relevance score.
+- POST   /api/projects/{project_id}/literature/search: Trigger autonomous discovery & caching.
+- GET    /api/projects/{project_id}/literature/export-bib: Download consolidated .bib file for LaTeX.
+- DELETE /api/projects/{project_id}/literature/{paper_id}: Remove paper from project cache.
+"""
+
+import logging
+from typing import Any, Dict, List
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.db.database import get_db
+from app.db.models import Project
+from app.db.schemas import LiteratureReferenceResponse, LiteratureSearchRequest
+from app.services.academic_search import (
+    async_delete_all_cached_references,
+    async_delete_cached_reference,
+    async_get_cached_references,
+    async_search_and_cache_literature,
+    generate_bibtex_entry,
+)
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter(prefix="/projects", tags=["literature"])
+
+
+@router.get(
+    "/{project_id}/literature",
+    response_model=List[LiteratureReferenceResponse],
+    status_code=status.HTTP_200_OK,
+    summary="Get saved academic papers for a project sorted by relevance score",
+)
+async def get_project_literature(
+    project_id: str,
+    limit: int = Query(default=100, ge=1, le=500),
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Returns all validated papers cached for the project, sorted by relevance score
+    (descending) and publication year.
+    """
+    stmt = select(Project.id).where(Project.id == project_id)
+    exists = await db.scalar(stmt)
+    if not exists:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Project with ID '{project_id}' not found",
+        )
+
+    cached = await async_get_cached_references(project_id, limit=limit)
+    return cached
+
+
+@router.post(
+    "/{project_id}/literature/search",
+    response_model=List[LiteratureReferenceResponse],
+    status_code=status.HTTP_200_OK,
+    summary="Search arXiv and Semantic Scholar on-demand and cache validated references",
+)
+async def search_and_cache_project_literature(
+    project_id: str,
+    payload: LiteratureSearchRequest,
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Manually triggers paper discovery for a given topic or query string across arXiv
+    and Semantic Scholar. Filters candidates using local embedding similarity against
+    the project context, and persists validated papers with valid BibTeX to SQLite.
+    """
+    stmt = select(Project).where(Project.id == project_id)
+    project = await db.scalar(stmt)
+    if not project:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Project with ID '{project_id}' not found",
+        )
+
+    project_context = f"{project.title}. {project.description or ''}".strip()
+
+    await async_search_and_cache_literature(
+        project_id=project_id,
+        query=payload.query,
+        max_results=payload.max_results,
+        sources=payload.sources,
+        project_context=project_context,
+    )
+
+    # Return refreshed cached references sorted by relevance score
+    results = await async_get_cached_references(project_id, limit=100)
+    return results
+
+
+@router.get(
+    "/{project_id}/literature/export-bib",
+    status_code=status.HTTP_200_OK,
+    summary="Export consolidated BibTeX file for LaTeX and IEEE document compilation",
+)
+async def export_project_bibtex(
+    project_id: str,
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Returns a single consolidated `.bib` file containing all validated project
+    references for seamless LaTeX / Tectonic compilation.
+    """
+    stmt = select(Project.title).where(Project.id == project_id)
+    proj_title = await db.scalar(stmt)
+    if not proj_title:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Project with ID '{project_id}' not found",
+        )
+
+    references = await async_get_cached_references(project_id, limit=500)
+
+    bib_entries: List[str] = []
+    for ref in references:
+        entry = (ref.get("bibtex") or "").strip()
+        if not entry:
+            entry = generate_bibtex_entry(
+                title=ref.get("title", ""),
+                authors=ref.get("authors", []),
+                year=ref.get("year"),
+                citation_key=ref.get("citation_key"),
+                url=ref.get("url"),
+                doi=ref.get("doi"),
+                venue=ref.get("venue"),
+            )
+        if entry:
+            bib_entries.append(entry)
+
+    header = (
+        f"% Consolidated BibTeX References for Project: {proj_title}\n"
+        f"% Generated by Academic & Innovation Copilot Workbench\n\n"
+    )
+    bib_content = header + ("\n\n".join(bib_entries) if bib_entries else "% No references currently cached.\n")
+
+    filename = f"project_{project_id[:8]}_references.bib"
+    return Response(
+        content=bib_content,
+        media_type="application/x-bibtex",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Cache-Control": "no-cache",
+        },
+    )
+
+
+@router.delete(
+    "/{project_id}/literature",
+    status_code=status.HTTP_200_OK,
+    summary="Clear all saved academic references for a project completely",
+)
+async def clear_project_literature(
+    project_id: str,
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Purges all saved academic literature references for the specified project completely.
+    """
+    stmt = select(Project.id).where(Project.id == project_id)
+    exists = await db.scalar(stmt)
+    if not exists:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Project with ID '{project_id}' not found",
+        )
+
+    deleted_count = await async_delete_all_cached_references(project_id)
+    return {
+        "status": "cleared",
+        "deleted_count": deleted_count,
+        "project_id": project_id,
+    }
+
+
+@router.delete(
+    "/{project_id}/literature/{paper_id:path}",
+    status_code=status.HTTP_200_OK,
+    summary="Remove an individual paper from the project literature cache",
+)
+async def delete_project_literature_paper(
+    project_id: str,
+    paper_id: str,
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Deletes a specific academic paper from the project's literature cache.
+    """
+    stmt = select(Project.id).where(Project.id == project_id)
+    exists = await db.scalar(stmt)
+    if not exists:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Project with ID '{project_id}' not found",
+        )
+
+    deleted = await async_delete_cached_reference(project_id, paper_id)
+    if not deleted:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Paper with ID '{paper_id}' not found in project '{project_id}'",
+        )
+
+    return {"status": "deleted", "paper_id": paper_id, "project_id": project_id}

@@ -312,6 +312,9 @@ interface WorkspaceContextValue {
   handleGenerateDoc: (config: GenerateDocForm & { title?: string }) => Promise<void>;
   handleDownloadDoc: (arg1: string, arg2?: string, arg3?: string) => Promise<void>;
   handleRenameProject: (id: string, newTitle: string) => Promise<void>;
+  addMessage: (message: ChatMessage) => void;
+  registerStreamAbort: (controller: AbortController | null) => void;
+  abortActiveStream: () => void;
 
   // Backwards-Compatible Aliases
   createProject: (form: CreateProjectForm) => void;
@@ -344,6 +347,28 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [generationStage, setGenerationStage] = useState<GenerationStage>("idle");
 
   const agentTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const activeStreamAbortControllerRef = useRef<AbortController | null>(null);
+
+  const registerStreamAbort = useCallback((controller: AbortController | null) => {
+    activeStreamAbortControllerRef.current = controller;
+  }, []);
+
+  const abortActiveStream = useCallback(() => {
+    if (activeStreamAbortControllerRef.current) {
+      activeStreamAbortControllerRef.current.abort();
+      activeStreamAbortControllerRef.current = null;
+    }
+  }, []);
+
+  const addMessage = useCallback((message: ChatMessage) => {
+    setActiveProject((prev) => {
+      if (!prev) return null;
+      return {
+        ...prev,
+        messages: [...(prev.messages || []), message],
+      };
+    });
+  }, []);
 
   // ── Polling Backend Health ──────────────────────────────────────────────────
 
@@ -524,12 +549,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
    * 3. Back to Home
    */
   const handleBackToHome = useCallback(async () => {
+    abortActiveStream();
     setActiveProject(null);
     setCurrentView("home");
     if (isBackendOnline) {
       await refreshProjectsList();
     }
-  }, [isBackendOnline, refreshProjectsList]);
+  }, [abortActiveStream, isBackendOnline, refreshProjectsList]);
 
   /**
    * 4. Upload File
@@ -1130,6 +1156,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     handleGenerateDoc,
     handleDownloadDoc,
     handleRenameProject,
+    addMessage,
+    registerStreamAbort,
+    abortActiveStream,
 
     createProject,
     selectProject,

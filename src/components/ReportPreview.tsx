@@ -288,6 +288,26 @@ export default function ReportPreview({ content }: ReportPreviewProps) {
                     <em className="italic text-slate-600">{children}</em>
                   ),
                   hr: () => <hr className="my-6 border-slate-200" />,
+                  table: ({ children }) => (
+                    <div className="overflow-x-auto my-4 rounded-lg border border-slate-200 shadow-sm">
+                      <table className="w-full text-left text-xs text-slate-800 border-collapse">
+                        {children}
+                      </table>
+                    </div>
+                  ),
+                  thead: ({ children }) => (
+                    <thead className="bg-slate-100 text-xs font-semibold text-slate-900 border-b border-slate-200">
+                      {children}
+                    </thead>
+                  ),
+                  tbody: ({ children }) => (
+                    <tbody className="divide-y divide-slate-100">{children}</tbody>
+                  ),
+                  tr: ({ children }) => (
+                    <tr className="hover:bg-slate-50 transition-colors">{children}</tr>
+                  ),
+                  th: ({ children }) => <th className="px-3 py-2 font-semibold">{children}</th>,
+                  td: ({ children }) => <td className="px-3 py-2 leading-relaxed">{children}</td>,
                 }}
               >
                 {content}

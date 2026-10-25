@@ -448,7 +448,7 @@ export default function HomeView() {
   }, [projects, searchQuery, filterType]);
 
   return (
-    <div className="flex flex-col h-screen bg-slate-950 text-slate-100 overflow-y-auto">
+    <div className="flex flex-col h-full min-h-0 bg-slate-950 text-slate-100 overflow-y-auto">
       {/* ── Header ────────────────────────────────────────────────────────── */}
       <header className="sticky top-0 z-30 flex items-center justify-between px-8 py-4 bg-slate-950/80 backdrop-blur-md border-b border-slate-800/80">
         <div className="flex items-center gap-3">

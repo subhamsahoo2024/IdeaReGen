@@ -2,7 +2,7 @@
 Multimodal Vision Parser Service for Academic & Innovation Copilot Workbench.
 
 Analyzes technical drawings, architecture diagrams, and concept sketches using
-Google Gemini API (gemini-2.5-flash / gemini-1.5-flash) with local Ollama
+Google Gemini API (gemini-3.8-flash) with local Ollama
 (Moondream2) fallback abstraction. Formats rich semantic summaries and chunks
 for SQLite caching and ChromaDB vector search.
 """
@@ -209,7 +209,7 @@ class VisionProvider(ABC):
 
 
 class GeminiVisionProvider(VisionProvider):
-    """Google Gemini API vision provider (gemini-2.5-flash / gemini-1.5-flash)."""
+    """Google Gemini API vision provider (gemini-1.5-flash / gemini-2.0-flash)."""
 
     def __init__(
         self,
@@ -217,7 +217,7 @@ class GeminiVisionProvider(VisionProvider):
         model_name: Optional[str] = None,
     ):
         self.api_key = api_key or GEMINI_API_KEY or os.environ.get("GEMINI_API_KEY", "")
-        self.model_name = model_name or GEMINI_VISION_MODEL or "gemini-2.5-flash"
+        self.model_name = model_name or GEMINI_VISION_MODEL or "gemini-3.8-flash"
 
     def analyze(self, image_path: Path, prompt: str) -> Dict[str, Any]:
         if not self.api_key:
@@ -254,7 +254,7 @@ class GeminiVisionProvider(VisionProvider):
         with open(image_path, "rb") as f:
             encoded_image = base64.b64encode(f.read()).decode("utf-8")
 
-        models_to_try = [self.model_name, "gemini-2.5-flash", "gemini-1.5-flash"]
+        models_to_try = [self.model_name, "gemini-3.8-flash", "gemini-3.5-flash-lite"]
         last_error = None
 
         for model in models_to_try:

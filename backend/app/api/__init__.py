@@ -3,6 +3,7 @@ from app.api.projects import router as projects_router
 from app.api.artifacts import router as artifacts_router
 from app.api.messages import router as messages_router
 from app.api.documents import router as documents_router
+from app.api.chat import router as chat_router
 
 api_router = APIRouter(prefix="/api")
 
@@ -10,3 +11,4 @@ api_router.include_router(projects_router)
 api_router.include_router(artifacts_router)
 api_router.include_router(messages_router)
 api_router.include_router(documents_router)
+api_router.include_router(chat_router)

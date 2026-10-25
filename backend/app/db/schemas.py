@@ -64,6 +64,13 @@ class ChatMessageCreate(BaseModel):
     attached_files: Optional[List[str]] = Field(default_factory=list, description="List of referenced file names")
 
 
+class ChatStreamRequest(BaseModel):
+    content: Optional[str] = Field(None, description="Message text content")
+    message: Optional[str] = Field(None, description="Alternative field for message text content")
+    role: Optional[Literal["user", "assistant"]] = Field("user", description="Message author role")
+    attached_files: Optional[List[str]] = Field(default_factory=list, description="List of referenced file names")
+
+
 class ChatMessageResponse(BaseModel):
     id: int
     project_id: str

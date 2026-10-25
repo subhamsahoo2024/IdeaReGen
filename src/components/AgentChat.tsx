@@ -2,7 +2,7 @@ import { useRef, useEffect } from "react";
 import { Send, Paperclip, BrainCircuit, User } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { clsx } from "clsx";
-import ReactMarkdown from "react-markdown";
+import FormattedMessageContent from "./workspace/FormattedMessage";
 
 export interface ChatMessage {
   id: string;
@@ -151,8 +151,8 @@ export default function AgentChat({
                 )}
               >
                 {msg.role === "agent" ? (
-                  <div className="prose prose-sm prose-invert max-w-none">
-                    <ReactMarkdown>{msg.content}</ReactMarkdown>
+                  <div className="w-full">
+                    <FormattedMessageContent content={msg.content} />
                   </div>
                 ) : (
                   <p className="whitespace-pre-wrap">{msg.content}</p>

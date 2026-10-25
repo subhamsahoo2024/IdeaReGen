@@ -45,7 +45,7 @@ function AppRouter() {
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.18 }}
-          className="w-full h-screen"
+          className="w-full h-full overflow-hidden"
         >
           <HomeView />
         </motion.div>
@@ -56,7 +56,7 @@ function AppRouter() {
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.18 }}
-          className="w-full h-screen"
+          className="w-full h-full overflow-hidden"
         >
           <WorkspaceView />
         </motion.div>

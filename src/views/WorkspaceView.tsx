@@ -44,7 +44,15 @@ export default function WorkspaceView() {
     selectProject,
     renameProject,
     goHome,
+    abortActiveStream,
   } = useWorkspace();
+
+  // Cleanup pending stream on unmount
+  useEffect(() => {
+    return () => {
+      abortActiveStream();
+    };
+  }, [abortActiveStream]);
 
   const activeProject = activeProjectFromContext || projects.find((p) => p.id === selectedProjectId);
 
@@ -102,14 +110,17 @@ export default function WorkspaceView() {
   };
 
   return (
-    <div className="flex flex-col h-screen w-screen overflow-hidden bg-slate-950 text-slate-100 select-none">
+    <div className="flex flex-col h-full w-full overflow-hidden bg-slate-950 text-slate-100 select-none">
       {/* ── Top Navigation Bar / Workspace Header ────────────────────────── */}
       <header className="flex items-center justify-between px-4 py-2.5 bg-slate-950 border-b border-slate-800/90 z-20 flex-shrink-0">
         {/* Left: Back button + Breadcrumb / Project Switcher */}
         <div className="flex items-center gap-3 min-w-0">
           <button
             id="back-to-projects-btn"
-            onClick={goHome}
+            onClick={() => {
+              abortActiveStream();
+              goHome();
+            }}
             className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition-colors border border-transparent hover:border-slate-700"
             title="Return to Projects Hub"
           >

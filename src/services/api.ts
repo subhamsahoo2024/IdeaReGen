@@ -202,8 +202,10 @@ export async function deleteArtifact(
   );
 }
 
+export { streamChatMessage, type StreamChatParams } from "./chatStream";
+
 /**
- * Posts a chat message to the copilot consultation session.
+ * Posts a chat message to the copilot consultation session (legacy non-streaming).
  */
 export async function sendMessage(
   projectId: string,

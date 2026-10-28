@@ -8,6 +8,14 @@ from app.schemas.report import (
     ReportPlanRequest,
     ReportPlanResponse,
 )
+from app.schemas.ieee_paper import (
+    IEEEConfiguration,
+    IEEEGenerationProgress,
+    IEEEGenerationStatus,
+    IEEEPlanRequest,
+    IEEEPlanResponse,
+    IEEESectionSpec,
+)
 
 __all__ = [
     "ChapterSpec",
@@ -15,4 +23,10 @@ __all__ = [
     "ReportGenerationStatus",
     "ReportPlanRequest",
     "ReportPlanResponse",
+    "IEEEConfiguration",
+    "IEEEGenerationProgress",
+    "IEEEGenerationStatus",
+    "IEEEPlanRequest",
+    "IEEEPlanResponse",
+    "IEEESectionSpec",
 ]

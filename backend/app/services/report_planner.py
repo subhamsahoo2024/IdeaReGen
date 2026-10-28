@@ -14,6 +14,19 @@ from app.schemas.report import ChapterSpec, ReportConfiguration
 
 logger = logging.getLogger(__name__)
 
+# Math & Table Guardrails for Comprehensive Engineering Report Drafting
+REPORT_DRAFTING_GUARDRAILS = {
+    "latex_math": (
+        "Standalone equations must be wrapped in $$ ... $$ or \\[ ... \\]. "
+        "Inline variables must be valid LaTeX ($P_c(t)$, $\\lambda_{\\min}$, $\\mathcal{P} \\subset \\mathbb{R}^2$). "
+        "Every opening delimiter must have a matching closing delimiter."
+    ),
+    "tables": (
+        "Prohibit tables inside the Executive Summary. "
+        "For Markdown tables, keep column header names concise (under 25 characters) to prevent PDF rendering overflow."
+    ),
+}
+
 # Standard Chapter Registry with engineering report ratio allocations
 STANDARD_CHAPTER_REGISTRY = [
     {

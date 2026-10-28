@@ -8,6 +8,9 @@ BACKEND_DIR = Path(__file__).resolve().parent.parent.parent
 # Load local environment variables from backend/.env if present
 load_dotenv(BACKEND_DIR / ".env")
 
+# Apply system-wide warning filters, HuggingFace config, and async patches
+import app.core.warnings_filter  # noqa: F401
+
 # Workspace projects root: .../agentic-workbench/workspace/projects
 # Ensures all file writes are strictly contained under this directory
 WORKSPACE_ROOT = (BACKEND_DIR.parent / "workspace").resolve()
@@ -39,5 +42,3 @@ if SEMANTIC_SCHOLAR_API_KEY.startswith("your_") or "placeholder" in SEMANTIC_SCH
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 PROJECTS_DIR.mkdir(parents=True, exist_ok=True)
 CHROMA_DIR.mkdir(parents=True, exist_ok=True)
-
-

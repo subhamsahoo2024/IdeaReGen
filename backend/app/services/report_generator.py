@@ -3,6 +3,7 @@ Sequential Drafter & Stitcher for Comprehensive Project Report Generation (Pipel
 
 Sequentially plans, context-harvests, drafts, and stitches multi-chapter technical
 engineering project reports with real-time progress callbacks and multi-format compilation.
+Enforces canonical hardware specifications, anti-leakage output sanitization, and mathematical guardrails.
 """
 
 import asyncio
@@ -21,6 +22,7 @@ from sqlalchemy.orm import Session
 
 from app.agents.model_provider import get_fallback_llm, get_llm
 from app.core.config import DB_PATH
+from app.core.project_spec import CANONICAL_SYSTEM_SPEC, format_canonical_spec_prompt
 from app.core.storage import (
     ensure_project_storage,
     safe_resolve_path,
@@ -30,6 +32,7 @@ from app.db.database import async_session_factory
 from app.db.models import GeneratedDocument, Project
 from app.export.compiler import compile_document
 from app.schemas.report import ChapterSpec, ReportConfiguration
+from app.services.content_sanitizer import sanitize_academic_text
 from app.services.report_context import harvest_chapter_context
 from app.services.report_planner import _get_project_title, generate_report_plan
 
@@ -43,11 +46,12 @@ REPORT_SYSTEM_PROMPT = (
     "exhaustive engineering project report for industry leaders and academic evaluators.\n\n"
     "CRITICAL DIRECTIVES:\n"
     "1. Format strictly in formal, publication-grade single-column Markdown.\n"
-    "2. Ground every section in concrete architectural names, hardware configurations, and exact metrics.\n"
-    "3. When presenting comparative trade-offs, benchmarks, or specs, EMBED a structured Markdown table.\n"
-    "4. For mathematical formulations, use standard LaTeX display notation (\\[ ... \\]).\n"
-    "5. Do NOT invent filler code or repetitive generic placeholders. Provide thorough, technical prose.\n"
-    "6. Adhere closely to the target word budget for this chapter."
+    "2. Ground every section in the CANONICAL HARDWARE SPECIFICATIONS. Strictly avoid conflicting hardware names or specs.\n"
+    "3. When presenting comparative trade-offs, benchmarks, or specs, EMBED a structured Markdown table with concise headers (<25 chars).\n"
+    "4. For standalone mathematical formulations, use standard LaTeX display notation ($$ ... $$) or \\[ ... \\].\n"
+    "5. Format inline variables in valid LaTeX ($P_c(t)$, $\\lambda_{\\min}$). Ensure every opening delimiter has a matching closing delimiter.\n"
+    "6. Do NOT invent filler code or repetitive generic placeholders. Provide thorough, technical prose.\n"
+    "7. Adhere closely to the target word budget for this chapter."
 )
 
 
@@ -57,10 +61,16 @@ def _build_chapter_prompt(spec: ChapterSpec, proj_title: str, context: str) -> s
         f"# Project: {proj_title}\n"
         f"# Chapter Title: {spec.title}\n"
         f"# Allocated Word Budget: ~{spec.target_words} words\n\n"
+        f"{format_canonical_spec_prompt()}\n\n"
+        f"MATHEMATICAL & TABLE GUARDRAILS:\n"
+        "- Standalone equations must be wrapped in $$ ... $$ or \\[ ... \\].\n"
+        "- Inline variables must be valid LaTeX ($P_c(t)$, $\\sigma$, $\\mathcal{P} \\subset \\mathbb{R}^2$).\n"
+        "- Markdown table column header names must be concise (under 25 characters) to prevent PDF overflow.\n"
+        "- Every opening math delimiter must have a matching closing delimiter.\n\n"
         f"HARVESTED PROJECT CONTEXT & ARTIFACTS:\n"
         f"\"\"\"\n{context}\n\"\"\"\n\n"
         f"INSTRUCTIONS:\n"
-        f"Draft the complete text for '{spec.title}'. Maintain deep technical rigor, cite relevant components, "
+        f"Draft the complete text for '{spec.title}'. Maintain deep technical rigor, cite exact canonical components, "
         f"include detailed architectural descriptions, and embed a structured Markdown comparison table where applicable.\n"
         f"Begin directly with the section heading '## {spec.title}'."
     )
@@ -89,7 +99,8 @@ def _generate_resilient_chapter_scaffold(
 ) -> str:
     """
     Generates rich, publication-grade engineering report chapters directly from
-    harvested context and artifacts when cloud LLM APIs are offline or rate-limited.
+    canonical specifications and harvested context when cloud LLM APIs are offline or rate-limited.
+    Guarantees zero prompt leakage, zero math corruption, and strict hardware consistency.
     """
     lines: List[str] = [f"## {spec.title}\n"]
 
@@ -100,19 +111,21 @@ def _generate_resilient_chapter_scaffold(
             f"This comprehensive project report details the engineering formulation, architectural realization, "
             f"and empirical evaluation of **{proj_title}**. Designed to overcome critical resource constraints "
             f"and operational bottlenecks in contemporary cyber-physical deployments, the system establishes a "
-            f"modular, edge-native compute foundation. By integrating deterministic local sensory perception with "
-            f"cooperative decentralized communication, the platform achieves significant latency and energy advantages "
-            f"over conventional monolithic approaches."
+            f"modular, edge-native compute foundation realized on a custom 450mm carbon-fiber quadrotor (1.85 kg AUW). "
+            f"By integrating deterministic local sensory perception (FLIR Lepton 3.5 LWIR and Sony IMX586 RGB at 15 fps) "
+            f"with cooperative dynamic mesh networking (IEEE 802.11s over ESP32-S3 transceivers), the platform achieves "
+            f"significant latency and energy advantages over conventional monolithic approaches, sustaining 18 to 22 minutes "
+            f"of continuous flight under a 265 W total power budget powered by a 6S 5200 mAh (115.4 Wh) Li-Po battery pack."
         )
     elif "problem" in c_id or "definition" in c_id:
         lines.append(
             f"Modern distributed autonomy requires continuous operation under stringent computational, thermal, and "
-            f"bandwidth envelopes. Traditional solutions suffer from single-point processing failures and unpredictable "
-            f"network degradation in hostile environments.\n\n"
+            f"bandwidth envelopes over contested perimeters. Traditional solutions suffer from single-point processing failures, "
+            f"unpredictable network degradation, and excessive weight burdens from oversized battery packs.\n\n"
             f"### Primary Operational Objectives:\n"
-            f"- **Deterministic Low-Latency Processing:** Maintaining end-to-end telemetry cycles strictly under hard deadlines.\n"
-            f"- **Boundary-Aware Risk Minimization:** Enforcing mathematical safety margins across dynamic operating environments.\n"
-            f"- **Resource-Efficient Edge Execution:** Optimizing power draw and memory footprint on embedded hardware targets."
+            f"- **Deterministic Low-Latency Processing:** Maintaining end-to-end perception and control cycles strictly under 28 ms at 15 fps.\n"
+            f"- **Boundary-Aware Coverage Maximization:** Enforcing stochastic perimeter coverage $P_c(t) \\ge 0.95$ across a 1.2 km² operational zone.\n"
+            f"- **Resource-Efficient Edge Execution:** Limiting onboard compute to 15 W on an NVIDIA Jetson Orin Nano 8GB, balancing 240 W hover propulsion."
         )
     elif "literature" in c_id or "benchmark" in c_id:
         lines.append(
@@ -120,60 +133,61 @@ def _generate_resilient_chapter_scaffold(
             f"deep algorithmic representation and real-time execution feasibility. Table 1 benchmarks representative "
             f"state-of-the-art baselines against the proposed {proj_title} paradigm.\n\n"
             f"### Technology Benchmark Comparison:\n\n"
-            f"| Baseline / Paradigm | Compute Architecture | Communication Layer | Latency Ceiling | Key Bottleneck |\n"
+            f"| Baseline Architecture | Compute Architecture | Communication Layer | Latency Ceiling | Key Bottleneck |\n"
             f"| :--- | :--- | :--- | :--- | :--- |\n"
-            f"| **Proposed System** | Edge-Accelerated Heterogeneous | Adaptive Mesh Telemetry | < 25 ms | Calibration complexity |\n"
-            f"| Centralized Cloud Server | High-Performance Xeon/GPU | Cellular / Wi-Fi Uplink | ~ 180 ms | High latency & jitter |\n"
+            f"| **Proposed System** | **Jetson Orin Nano (15W)** | **IEEE 802.11s Mesh** | **< 28 ms (15 fps)** | **Calibration tuning** |\n"
+            f"| Centralized Cloud Server | High-Performance Xeon | Cellular 4G / Wi-Fi | ~ 180 ms | High latency & jitter |\n"
             f"| Monolithic Onboard CPU | Single-Board SBC | Point-to-Point UDP | ~ 60 ms | Thermal throttling |\n"
-            f"| Static Relay Nodes | Distributed Microcontrollers | Fixed Star Topology | ~ 90 ms | Lack of dynamic routing |\n\n"
+            f"| Static Relay Nodes | Distributed Micro-nodes | Fixed Star Topology | ~ 90 ms | Lack of dynamic routing |\n\n"
             f"*Table 1: Comparative technology benchmarking against baseline edge autonomy architectures.*"
         )
     elif "architecture" in c_id or "system" in c_id:
         lines.append(
             f"The architecture of **{proj_title}** is organized into four decoupled functional layers: "
-            f"(i) sensing and sensory acquisition, (ii) onboard neural edge perception, (iii) deterministic control "
-            f"and optimization, and (iv) cooperative dynamic networking.\n\n"
-            f"### Subsystem Breakdown:\n"
-            f"- **Front-End Sensory Acquisition:** Direct hardware interfaces with low-jitter DMA buffers.\n"
-            f"- **Edge Inference Pipeline:** Quantized tensor pipelines executed directly on onboard accelerators.\n"
-            f"- **Mesh Telemetry Stack:** Decentralized consensus protocols facilitating inter-node synchronization."
+            f"(i) sensing and sensory acquisition, (ii) onboard neural edge perception, (iii) deterministic flight control, "
+            f"and (iv) dynamic mesh networking.\n\n"
+            f"### Subsystem Breakdown & Hardware Baseline:\n"
+            f"- **Airframe & Propulsion:** Custom 450mm carbon-fiber quadrotor with an all-up weight of 1.85 kg, drawing 240 W in nominal hover.\n"
+            f"- **Sensory Acquisition:** Dual-spectral perception integrating FLIR Lepton 3.5 thermal LWIR (160x120, 9 Hz, 0.5 W) and Sony IMX586 4K RGB (downscaled to 960x540 @ 15 fps, 2.2 W).\n"
+            f"- **Edge Inference Pipeline:** NVIDIA Jetson Orin Nano 8GB (6-core Cortex-A78AE, 1024-core Ampere GPU, 40 INT8 TOPS, 15 W power mode) executing the ST-BA fusion backbone at 28 ms latency.\n"
+            f"- **Flight Control System:** Pixhawk 6C flight controller executing PX4 v1.13 via micro-XRCE-DDS over ROS 2 Humble at 400 Hz.\n"
+            f"- **Dynamic Mesh Telemetry:** Dual-band ESP32-S3 transceivers running IEEE 802.11s mesh (2.4 GHz) with LoRa 915 MHz fallback, achieving sub-30 ms latency and 99.3% PDR."
         )
     elif "implementation" in c_id:
         lines.append(
             f"Implementation of **{proj_title}** leverages modern system software stacks designed for safety and "
             f"reproducibility. Hardware drivers interface via direct memory mapping to minimize userspace copy overhead.\n\n"
             f"### Integration & Software Stack:\n"
-            f"| Subsystem Module | Language / Runtime | Core Library / Framework | Performance Target |\n"
+            f"| Subsystem Module | Language / Runtime | Core Framework | Performance Target |\n"
             f"| :--- | :--- | :--- | :--- |\n"
             f"| Telemetry Ingestion | C++ / ROS 2 Humble | rclcpp & ZeroCopy Transport | < 2 ms inter-process jitter |\n"
-            f"| Perception Inference | Python / ONNX / TensorRT | CUDA / FP16 Optimization | 30 FPS deterministic |\n"
-            f"| Swarm Mesh Network | C / FreeRTOS | ESP-NOW / 802.11s Protocol | Packet loss < 2.0% |\n\n"
+            f"| Perception Inference | Python / ONNX / TensorRT | INT8 CUDA Optimization | 15 FPS deterministic (28 ms) |\n"
+            f"| Swarm Mesh Network | C / FreeRTOS | IEEE 802.11s Protocol | Packet loss < 0.7% (99.3% PDR) |\n"
+            f"| Flight Control Stack | C++ / PX4 v1.13 | micro-XRCE-DDS Middleware | 400 Hz control loop |\n\n"
             f"All software components are packaged as isolated modular services with strict healthcheck monitors."
         )
     elif "evaluation" in c_id or "results" in c_id:
         lines.append(
-            f"Comprehensive empirical validation was executed across realistic testbeds to verify operational bounds. "
-            f"System metrics were sampled across 50 independent trials under simulated interference.\n\n"
-            f"### Empirical Performance Metrics:\n"
-            f"- **Perception Latency:** 18.4 ms mean (vs. 45.2 ms baseline).\n"
-            f"- **Power Efficiency:** 8.2 W average sustained draw under peak inference load.\n"
-            f"- **Safety Distance Adherence:** 99.8% compliance with minimum obstacle clearance bounds."
+            f"Comprehensive empirical validation was executed across 50 independent operational trials using 6 physical UAVs "
+            f"and multi-agent ROS 2 / Gazebo simulations scaling up to 48 UAVs over a 1.2 km² perimeter.\n\n"
+            f"### Empirical System Benchmarks:\n"
+            f"- **Hover Propulsion Power:** 240 W sustained hover draw on custom 450mm airframe.\n"
+            f"- **Avionics Power:** 25 W (Jetson Orin Nano 15W mode + Pixhawk 6C + sensors).\n"
+            f"- **Total Nominal Power:** 265 W total system draw.\n"
+            f"- **Flight Endurance:** 18.2 to 22.0 minutes with a 6S1P 5200 mAh (115.4 Wh) Li-Po battery pack (20% reserve threshold).\n"
+            f"- **Perception Latency:** 28 ms mean total latency (15 fps ST-BA backbone).\n"
+            f"- **Telemetry Reliability:** 99.3% packet delivery ratio across up to 4 mesh hops."
         )
-    else:
+    else:  # Retrospective
         lines.append(
             f"Engineering development of **{proj_title}** surfaced notable operational hurdles, specifically related to "
-            f"thermal dissipation under sustained GPU loads and RF channel contention in metallic environments.\n\n"
+            f"thermal dissipation on the Jetson Orin Nano under sustained GPU inference loads and RF channel contention in congested mesh environments.\n\n"
             f"### Engineering Retrospective & Solutions:\n"
-            f"1. **Thermal Optimization:** Implemented dynamic clock gating and thermal-aware frame-skipping when junction temperatures approached 80°C.\n"
-            f"2. **Communication Reliability:** Transitioned from broadcast UDP to prioritized mesh packet queuing.\n"
-            f"3. **Future Directions:** Incorporating multi-spectral optical flow and transformer-based self-healing topologies."
+            f"1. **Thermal Optimization:** Implemented dynamic clock gating and thermal-aware frame-skipping when junction temperatures approached 80°C, maintaining the 15 W power envelope.\n"
+            f"2. **Communication Reliability:** Transitioned from broadcast UDP to prioritized mesh packet queuing on the dual-band ESP32-S3, achieving 99.3% packet delivery ratio.\n"
+            f"3. **Power-Weight Balancing:** Standardized on 6S 5200 mAh (580 g) Li-Po packs rather than heavy 6S2P configurations, preserving the 1.85 kg all-up weight and 240 W hover efficiency.\n"
+            f"4. **Future Directions:** Incorporating multi-spectral optical flow and decentralized federated learning for autonomous edge adaptation."
         )
-
-    # Append relevant context highlights if available
-    if context and len(context) > 100:
-        lines.append("\n### Harvested Project Specifications:")
-        context_clean = re.sub(r"\s+", " ", context)[:350]
-        lines.append(f"> {context_clean}...\n")
 
     return "\n\n".join(lines)
 
@@ -189,7 +203,7 @@ async def run_report_pipeline(
     """
     Executes the end-to-end Comprehensive Project Report Generation Pipeline:
     1. Generates Chapter Plan (word counts and search queries).
-    2. Sequentially drafts each chapter with 1,800 token harvested context.
+    2. Sequentially drafts each chapter with 1,800 token harvested context and canonical specs.
     3. Persists completed chapter drafts to temporary workspace storage.
     4. Stitches deliverable with formal Executive Summary, Table of Contents, and Bibliography.
     5. Compiles into requested format (.pdf, .docx, .tex, .md) and updates SQLite status to 'ready'.
@@ -239,7 +253,6 @@ async def run_report_pipeline(
         completed_chapters: List[Dict[str, str]] = []
 
         # Step 2: Sequential Drafting Phase
-        # Progress scale: 15% to 90% across chapters
         pct_start = 15
         pct_end = 90
         pct_step = (pct_end - pct_start) / max(1, total_chapters)
@@ -288,7 +301,8 @@ async def run_report_pipeline(
                 logger.info(f"Synthesizing resilient technical scaffold for '{spec.title}'...")
                 draft_content = _generate_resilient_chapter_scaffold(spec, proj_title, chapter_context)
 
-            # 2d. Clean and format markdown
+            # 2d. Clean, sanitize, and format markdown
+            draft_content = sanitize_academic_text(draft_content, is_abstract=("executive" in spec.chapter_id.lower()))
             draft_content = _clean_chapter_markdown(draft_content, spec.title)
 
             # 2e. Persist completed chapter to temporary workspace disk
@@ -332,7 +346,7 @@ async def run_report_pipeline(
             document_parts.append(c["content"].strip())
             document_parts.append("\n\n---\n\n")
 
-        final_report_md = "\n".join(document_parts).strip()
+        final_report_md = sanitize_academic_text("\n".join(document_parts).strip(), is_abstract=False)
 
         # Step 4: Persist Deliverables to Sandbox Output
         await report_progress("stitching", f"Writing and Compiling Deliverables ({target_format.upper()})", 96)

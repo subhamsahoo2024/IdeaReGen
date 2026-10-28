@@ -2,6 +2,9 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+# Initialize system warning filters and environment configurations early
+import app.core.warnings_filter  # noqa: F401
+
 from app.db.database import init_db
 from app.api import api_router
 

@@ -1,3 +1,4 @@
+import app.core.warnings_filter  # noqa: F401
 import uvicorn
 
 if __name__ == "__main__":

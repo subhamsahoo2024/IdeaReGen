@@ -19,8 +19,10 @@ import sqlite3
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple, Union
 
-# Suppress HuggingFace symlink warnings on Windows and prevent tokenizer deadlocks
+# Suppress HuggingFace symlink/unauthenticated warnings on Windows and prevent tokenizer deadlocks
+import app.core.warnings_filter  # noqa: F401
 os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
+os.environ.setdefault("HF_HUB_VERBOSITY", "error")
 os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
 
 import chromadb

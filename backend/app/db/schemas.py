@@ -100,8 +100,8 @@ class ChatMessageResponse(BaseModel):
 
 class GenerateDocRequest(BaseModel):
     doc_type: Literal["report", "ieee"] = Field("report", description="Target report format")
-    format: Literal["pdf", "docx"] = Field("pdf", description="File extension / format")
-    page_count: int = Field(default=1, ge=1, le=50, description="Estimated target page count")
+    format: Literal["pdf", "docx", "tex", "md"] = Field("pdf", description="File extension / format")
+    page_count: int = Field(default=6, ge=1, le=50, description="Estimated target page count")
     title: Optional[str] = Field(None, description="Optional custom document title")
 
 
@@ -113,10 +113,19 @@ class GeneratedDocResponse(BaseModel):
     format: str
     page_count: int
     file_path: str
+    status: str = "ready"
     created_at: datetime
 
     class Config:
         from_attributes = True
+
+
+class DocStatusResponse(BaseModel):
+    document_id: str
+    status: str  # 'generating' | 'ready' | 'failed'
+    current_section: Optional[str] = None
+    progress_percent: int = 0
+    error: Optional[str] = None
 
 
 # ─── Project Detail (Aggregated) ─────────────────────────────────────────────

@@ -61,6 +61,21 @@ from app.services.academic_search import (
     async_search_and_cache_literature,
 )
 
+from app.services.context_aggregator import (
+    ContextAggregator,
+    context_aggregator,
+    extract_project_evolution,
+    get_diagram_contexts,
+    get_project_literature,
+    build_section_context,
+    count_tokens,
+    clamp_to_token_budget,
+    async_extract_project_evolution,
+    async_get_diagram_contexts,
+    async_get_project_literature,
+    async_build_section_context,
+)
+
 __all__ = [
     # Vector store
     "VectorStoreService",
@@ -111,6 +126,19 @@ __all__ = [
     "async_save_references",
     "async_get_cached_references",
     "async_search_and_cache_literature",
+    # Context Aggregator
+    "ContextAggregator",
+    "context_aggregator",
+    "extract_project_evolution",
+    "get_diagram_contexts",
+    "get_project_literature",
+    "build_section_context",
+    "count_tokens",
+    "clamp_to_token_budget",
+    "async_extract_project_evolution",
+    "async_get_diagram_contexts",
+    "async_get_project_literature",
+    "async_build_section_context",
 ]
 
 

@@ -116,9 +116,10 @@ class GeneratedDocument(Base):
     )
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     doc_type: Mapped[str] = mapped_column(String(20), nullable=False)  # 'report' | 'ieee'
-    format: Mapped[str] = mapped_column(String(10), nullable=False)  # 'pdf' | 'docx'
+    format: Mapped[str] = mapped_column(String(10), nullable=False)  # 'pdf' | 'docx' | 'tex' | 'md'
     page_count: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     file_path: Mapped[str] = mapped_column(String(1024), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="generating")  # 'generating' | 'ready' | 'failed'
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
 
     project: Mapped["Project"] = relationship("Project", back_populates="documents")

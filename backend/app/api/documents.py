@@ -1,27 +1,156 @@
+"""
+FastAPI Routes for Generated Documents.
+Supports asynchronous document synthesis, real-time status tracking,
+background compilation across multiple formats (PDF, DOCX, TeX, MD),
+and streaming downloads.
+"""
+
+import logging
 import time
+import uuid
 from pathlib import Path
-from typing import List
-from fastapi import APIRouter, Depends, HTTPException, status
+from typing import Any, Dict, List, Optional
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from fastapi.responses import FileResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.database import get_db
+from app.db.database import async_session_factory, get_db
 from app.db.models import Project, GeneratedDocument
-from app.db.schemas import GenerateDocRequest, GeneratedDocResponse
+from app.db.schemas import (
+    DocStatusResponse,
+    GenerateDocRequest,
+    GeneratedDocResponse,
+)
 from app.core.storage import (
     ensure_project_storage,
     safe_resolve_path,
     sanitize_filename,
 )
+from app.agents.synthesis_graph import run_document_synthesis
+from app.export.compiler import compile_document
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/projects/{project_id}/documents", tags=["documents"])
 
-
-MIME_TYPES = {
+MIME_TYPES: Dict[str, str] = {
     "pdf": "application/pdf",
     "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "tex": "application/x-tex",
+    "md": "text/markdown",
 }
+
+# In-memory document generation progress tracker
+# doc_id -> {"document_id": str, "current_section": str, "progress_percent": int, "status": str, "error": Optional[str]}
+_DOCUMENT_PROGRESS: Dict[str, Dict[str, Any]] = {}
+
+
+async def run_document_generation_worker(
+    project_id: str,
+    doc_id: str,
+    doc_type: str,
+    doc_format: str,
+    page_count: int,
+    safe_title: str,
+    output_file_path: Path,
+) -> None:
+    """
+    Background worker that runs the LangGraph synthesis workflow,
+    compiles the deliverable into the requested format (PDF, DOCX, TeX, MD),
+    saves it to disk, and updates the GeneratedDocument record in SQLite.
+    """
+    logger.info(
+        f"Starting background document synthesis for project='{project_id}', "
+        f"doc_id='{doc_id}', format='{doc_format}', target_pages={page_count}"
+    )
+    _DOCUMENT_PROGRESS[doc_id] = {
+        "document_id": doc_id,
+        "status": "generating",
+        "current_section": "Initializing document synthesis pipeline...",
+        "progress_percent": 2,
+        "error": None,
+    }
+
+    final_document = ""
+    try:
+        async for progress in run_document_synthesis(
+            project_id=project_id,
+            document_type=doc_type,
+            target_page_count=page_count,
+            title=safe_title.replace("_", " "),
+        ):
+            sec = progress.get("current_section", "Generating...")
+            pct = progress.get("progress_percent", 0)
+            err = progress.get("error")
+
+            _DOCUMENT_PROGRESS[doc_id] = {
+                "document_id": doc_id,
+                "status": "generating" if pct < 100 else "compiling",
+                "current_section": sec,
+                "progress_percent": min(95, pct) if pct < 100 else 95,
+                "error": err,
+            }
+
+            if progress.get("final_document"):
+                final_document = progress["final_document"]
+
+            if err:
+                raise RuntimeError(err)
+
+        if not final_document or len(final_document.strip()) < 50:
+            raise RuntimeError("Synthesis workflow completed without generating valid document content.")
+
+        # Deliverable compilation
+        _DOCUMENT_PROGRESS[doc_id]["current_section"] = f"Compiling deliverable into {doc_format.upper()}..."
+        _DOCUMENT_PROGRESS[doc_id]["progress_percent"] = 98
+
+        compiled_path, actual_pages = compile_document(
+            content=final_document,
+            doc_type=doc_type,
+            target_format=doc_format,
+            title=safe_title.replace("_", " "),
+            output_path=output_file_path,
+        )
+
+        # Update SQLite record to status='ready'
+        async with async_session_factory() as session:
+            stmt = select(GeneratedDocument).where(GeneratedDocument.id == doc_id)
+            doc_record = await session.scalar(stmt)
+            if doc_record:
+                doc_record.status = "ready"
+                doc_record.page_count = actual_pages
+                doc_record.file_path = str(compiled_path)
+                await session.commit()
+
+        _DOCUMENT_PROGRESS[doc_id] = {
+            "document_id": doc_id,
+            "status": "ready",
+            "current_section": f"Deliverable ready ({actual_pages} pages)",
+            "progress_percent": 100,
+            "error": None,
+        }
+        logger.info(f"Successfully finalized document generation for doc_id='{doc_id}' at '{compiled_path}'")
+
+    except Exception as exc:
+        logger.error(f"Error during document generation worker for doc_id='{doc_id}': {exc}", exc_info=True)
+        _DOCUMENT_PROGRESS[doc_id] = {
+            "document_id": doc_id,
+            "status": "failed",
+            "current_section": "Failed",
+            "progress_percent": 100,
+            "error": str(exc),
+        }
+
+        try:
+            async with async_session_factory() as session:
+                stmt = select(GeneratedDocument).where(GeneratedDocument.id == doc_id)
+                doc_record = await session.scalar(stmt)
+                if doc_record:
+                    doc_record.status = "failed"
+                    await session.commit()
+        except Exception as db_exc:
+            logger.error(f"Failed to update document status to 'failed' in database: {db_exc}")
 
 
 @router.get(
@@ -53,12 +182,13 @@ async def list_documents(
 @router.post(
     "/generate",
     response_model=GeneratedDocResponse,
-    status_code=status.HTTP_201_CREATED,
-    summary="Generate a compiled report or IEEE paper deliverable",
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="Generate a compiled report or IEEE paper deliverable asynchronously",
 )
 async def generate_document(
     project_id: str,
     payload: GenerateDocRequest,
+    background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
 ):
     stmt_p = select(Project).where(Project.id == project_id)
@@ -71,12 +201,11 @@ async def generate_document(
 
     _, output_dir = ensure_project_storage(project_id)
 
-    # Construct safe filename
-    doc_format = payload.format.lower()
-    if doc_format not in ("pdf", "docx"):
+    doc_format = payload.format.lower().strip()
+    if doc_format not in ("pdf", "docx", "tex", "md"):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Unsupported format. Only 'pdf' and 'docx' are allowed.",
+            detail="Unsupported format. Allowed formats: 'pdf', 'docx', 'tex', 'md'.",
         )
 
     prefix = "IEEE_Paper" if payload.doc_type == "ieee" else "Project_Report"
@@ -85,61 +214,105 @@ async def generate_document(
     filename = f"{safe_title}.{doc_format}"
     file_path = safe_resolve_path(output_dir, filename)
 
-    # Phase 1 scaffolding: generate a structured placeholder document
-    content_lines = [
-        f"==================================================================",
-        f"DELIVERABLE: {prefix.replace('_', ' ').upper()}",
-        f"PROJECT: {project.title}",
-        f"TARGET FORMAT: {doc_format.upper()}",
-        f"ESTIMATED PAGES: {payload.page_count}",
-        f"GENERATED: {time.strftime('%Y-%m-%d %H:%M:%S UTC', time.gmtime())}",
-        f"==================================================================",
-        "",
-        "ABSTRACT",
-        "--------",
-        f"This document was compiled by the Academic & Innovation Copilot Workbench.",
-        f"It synthesizes project artifacts, experimental datasets, and consultation dialogue.",
-        "",
-        "1. INTRODUCTION & SCOPE",
-        "-----------------------",
-        f"{project.description or 'Comprehensive exploration of project methodology and findings.'}",
-        "",
-        "2. SYSTEM ARCHITECTURE & METHODOLOGY",
-        "-------------------------------------",
-        "Automated aggregation of uploaded code, data, and academic literature.",
-        "",
-        "3. PRELIMINARY RESULTS & DISCUSSION",
-        "------------------------------------",
-        "Derived from analyzed project artifacts and verified with citation anchors.",
-        "",
-        "4. CONCLUSION & FUTURE WORK",
-        "---------------------------",
-        "Synthesized deliverables ready for academic review.",
-    ]
+    doc_id = str(uuid.uuid4())
 
-    try:
-        with open(file_path, "w", encoding="utf-8") as f:
-            f.write("\n".join(content_lines))
-    except Exception as exc:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to generate output file: {exc}",
-        )
-
-    # Save to database
+    # Create GeneratedDocument record in SQLite with status 'generating'
     doc = GeneratedDocument(
+        id=doc_id,
         project_id=project_id,
         title=safe_title,
         doc_type=payload.doc_type,
         format=doc_format,
         page_count=payload.page_count,
         file_path=str(file_path),
+        status="generating",
     )
     db.add(doc)
     await db.commit()
     await db.refresh(doc)
 
+    # Initialize in-memory progress tracker
+    _DOCUMENT_PROGRESS[doc_id] = {
+        "document_id": doc_id,
+        "status": "generating",
+        "current_section": "Queued for generation...",
+        "progress_percent": 0,
+        "error": None,
+    }
+
+    # Dispatch synthesis process to FastAPI BackgroundTasks
+    background_tasks.add_task(
+        run_document_generation_worker,
+        project_id=project_id,
+        doc_id=doc_id,
+        doc_type=payload.doc_type,
+        doc_format=doc_format,
+        page_count=payload.page_count,
+        safe_title=safe_title,
+        output_file_path=file_path,
+    )
+
     return doc
+
+
+@router.get(
+    "/{doc_id}/status",
+    response_model=DocStatusResponse,
+    summary="Get generation progress status for a document",
+)
+async def get_document_status(
+    project_id: str,
+    doc_id: str,
+    db: AsyncSession = Depends(get_db),
+):
+    # Check in-memory tracker first
+    if doc_id in _DOCUMENT_PROGRESS:
+        prog = _DOCUMENT_PROGRESS[doc_id]
+        return DocStatusResponse(
+            document_id=doc_id,
+            status=prog.get("status", "generating"),
+            current_section=prog.get("current_section"),
+            progress_percent=prog.get("progress_percent", 0),
+            error=prog.get("error"),
+        )
+
+    # Fallback to database
+    stmt = select(GeneratedDocument).where(
+        GeneratedDocument.id == doc_id,
+        GeneratedDocument.project_id == project_id,
+    )
+    doc = await db.scalar(stmt)
+    if not doc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Document '{doc_id}' not found in project '{project_id}'",
+        )
+
+    doc_status = getattr(doc, "status", "ready")
+    if doc_status == "ready":
+        return DocStatusResponse(
+            document_id=doc_id,
+            status="ready",
+            current_section="Document ready for download",
+            progress_percent=100,
+            error=None,
+        )
+    elif doc_status == "failed":
+        return DocStatusResponse(
+            document_id=doc_id,
+            status="failed",
+            current_section="Document generation failed",
+            progress_percent=100,
+            error="Compilation failed. See backend logs for details.",
+        )
+    else:
+        return DocStatusResponse(
+            document_id=doc_id,
+            status="generating",
+            current_section="Synthesizing document...",
+            progress_percent=50,
+            error=None,
+        )
 
 
 @router.get(
@@ -162,6 +335,18 @@ async def download_document(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Document '{doc_id}' not found in project '{project_id}'",
+        )
+
+    if getattr(doc, "status", "ready") == "generating":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Document is still being generated. Please wait until compilation completes.",
+        )
+
+    if getattr(doc, "status", "ready") == "failed":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Document generation failed. Cannot download.",
         )
 
     file_path = Path(doc.file_path)
@@ -212,9 +397,11 @@ async def delete_document(
         except Exception:
             pass
 
-    # 2. Remove row from database
+    # 2. Clean in-memory tracking
+    _DOCUMENT_PROGRESS.pop(doc_id, None)
+
+    # 3. Remove row from database
     await db.delete(doc)
     await db.commit()
 
     return {"status": "deleted", "id": doc_id}
-

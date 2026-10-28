@@ -83,4 +83,12 @@ async def init_db() -> None:
                 if "category" not in lit_cols:
                     sync_conn.execute(text("ALTER TABLE literature_cache ADD COLUMN category VARCHAR(50) DEFAULT 'methodology';"))
 
+            # Migrate generated_documents columns if missing
+            res_gen = sync_conn.execute(text("PRAGMA table_info(generated_documents);"))
+            gen_cols = [row[1] for row in res_gen.fetchall()]
+            if gen_cols and "status" not in gen_cols:
+                sync_conn.execute(
+                    text("ALTER TABLE generated_documents ADD COLUMN status VARCHAR(20) DEFAULT 'ready';")
+                )
+
         await conn.run_sync(_migrate_columns)

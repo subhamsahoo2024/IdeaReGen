@@ -1,0 +1,60 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{hyperref}
+
+{% raw %}
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+{% endraw %}
+
+\begin{document}
+
+\title{ {{- title -}} }
+
+\author{
+{%- if authors and authors|length > 0 -%}
+{%- for author in authors %}
+\IEEEauthorblockN{ {{- author.name -}} }
+\IEEEauthorblockA{\textit{ {{- author.affiliation | default("Autonomous AI Systems & Academic Engineering Laboratory") -}} } \\
+{{ author.email | default("academic-workbench@local") }}}
+{%- if not loop.last %} \and {% endif %}
+{%- endfor %}
+{%- else %}
+\IEEEauthorblockN{Academic \& Innovation Copilot Workbench Research Team}
+\IEEEauthorblockA{\textit{Autonomous AI Systems \& Academic Engineering Laboratory} \\
+academic-workbench@local}
+{%- endif %}
+}
+
+\maketitle
+
+{% if abstract %}
+\begin{abstract}
+{{ abstract }}
+\end{abstract}
+{% endif %}
+
+{% if keywords %}
+\begin{IEEEkeywords}
+{{ keywords }}
+\end{IEEEkeywords}
+{% endif %}
+
+{% for sec in sections %}
+\section{ {{- sec.title -}} }
+{{ sec.content }}
+{% endfor %}
+
+{% if has_bib and bib_name %}
+\bibliographystyle{IEEEtran}
+\bibliography{ {{- bib_name -}} }
+{% endif %}
+
+\end{document}

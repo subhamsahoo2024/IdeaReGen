@@ -368,7 +368,7 @@ interface WorkspaceContextValue {
   handleDeleteDocument: (docId: string) => Promise<void>;
   handleSendMessage: (content: string) => Promise<void>;
   handleGenerateDoc: (config: GenerateDocForm & { title?: string }) => Promise<void>;
-  handleDownloadDoc: (arg1: string, arg2?: string, arg3?: string) => Promise<void>;
+  handleDownloadDoc: (arg1: string, arg2?: string, arg3?: string, targetFormat?: "pdf" | "docx") => Promise<void>;
   handleRenameProject: (id: string, newTitle: string) => Promise<void>;
   addMessage: (message: ChatMessage) => void;
   registerStreamAbort: (controller: AbortController | null) => void;
@@ -939,7 +939,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       if (!activeProject) return;
 
       setGenerationStage("aggregating");
-      const stages: GenerationStage[] = ["aggregating", "structuring", "compiling", "done"];
+      const stages = GEN_STAGES;
 
       stages.forEach((stage, idx) => {
         setTimeout(async () => {
@@ -1031,16 +1031,24 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
    * 8. Native Desktop File Saving (Tauri "Save As..." Dialog)
    */
   const handleDownloadDoc = useCallback(
-    async (arg1: string, arg2?: string, arg3?: string) => {
-      // Support both handleDownloadDoc(docId, fileName) and handleDownloadDoc(projectId, docId, fileName)
+    async (arg1: string, arg2?: string, arg3?: string, targetFormat?: "pdf" | "docx") => {
+      // Support both handleDownloadDoc(docId, fileName) and handleDownloadDoc(projectId, docId, fileName, format)
       let pId = activeProject?.id || "";
       let docId = arg1;
       let fileName = arg2 || `document_${docId}.pdf`;
+      let format = targetFormat;
 
       if (arg3 !== undefined) {
         pId = arg1;
         docId = arg2 || "";
         fileName = arg3;
+      }
+
+      if (!format) {
+        const ext = fileName.split(".").pop()?.toLowerCase();
+        if (ext === "pdf" || ext === "docx") {
+          format = ext as "pdf" | "docx";
+        }
       }
 
       if (!pId || !docId) {
@@ -1049,8 +1057,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       }
 
       try {
-        // 1. Fetch binary data from backend
-        const url = api.getDownloadUrl(pId, docId);
+        // 1. Fetch binary data from backend with format
+        const url = api.getDownloadUrl(pId, docId, format);
         const response = await fetch(url);
         if (!response.ok) {
           throw new Error(`Failed to fetch file from backend (${response.status})`);
@@ -1059,12 +1067,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         const uint8Array = new Uint8Array(arrayBuffer);
 
         // 2. Open native OS Save Dialog
-        const suggestedExtension = fileName.split(".").pop() || "pdf";
+        const suggestedExtension = format || fileName.split(".").pop() || "pdf";
+        const filterName = suggestedExtension === "pdf" ? "PDF Document" : "Word Document (.docx)";
         const filePath = await save({
           defaultPath: fileName,
           filters: [
             {
-              name: suggestedExtension.toUpperCase(),
+              name: filterName,
               extensions: [suggestedExtension],
             },
           ],
@@ -1075,13 +1084,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
         // 3. Write directly to the chosen disk location
         await writeFile(filePath, uint8Array);
-        toast.success(`File saved successfully to: ${filePath}`);
+        toast.success(`File saved successfully: ${filePath}`);
       } catch (error: any) {
         console.error("Native save error:", error);
 
         // Fallback to web browser anchor download if native dialog/fs is unavailable
         try {
-          const url = api.getDownloadUrl(pId, docId);
+          const url = api.getDownloadUrl(pId, docId, format);
           const link = document.createElement("a");
           link.href = url;
           link.download = fileName;
@@ -1243,7 +1252,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     async (doc: GeneratedDocument, format: "pdf" | "docx") => {
       const fileName = `${doc.title}.${format}`;
       const pId = doc.projectId || doc.project_id || activeProject?.id || "";
-      await handleDownloadDoc(pId, doc.id, fileName);
+      await handleDownloadDoc(pId, doc.id, fileName, format);
     },
     [handleDownloadDoc, activeProject]
   );

@@ -10,7 +10,7 @@ import time
 import uuid
 from pathlib import Path
 from typing import Any, Dict, List, Optional
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 from fastapi.responses import FileResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -28,7 +28,7 @@ from app.core.storage import (
     sanitize_filename,
 )
 from app.agents.synthesis_graph import run_document_synthesis
-from app.export.compiler import compile_document
+from app.export.compiler import compile_document, compile_dual_deliverables
 
 logger = logging.getLogger(__name__)
 
@@ -101,16 +101,21 @@ async def run_document_generation_worker(
         if not final_document or len(final_document.strip()) < 50:
             raise RuntimeError("Synthesis workflow completed without generating valid document content.")
 
-        # Deliverable compilation
+        # Deliverable dual compilation (PDF via Tectonic, DOCX via Pandoc, TEX, MD)
         _DOCUMENT_PROGRESS[doc_id]["current_section"] = f"Compiling deliverable into {doc_format.upper()}..."
         _DOCUMENT_PROGRESS[doc_id]["progress_percent"] = 98
 
-        compiled_path, actual_pages = compile_document(
+        dual_results = compile_dual_deliverables(
             content=final_document,
             doc_type=doc_type,
-            target_format=doc_format,
             title=safe_title.replace("_", " "),
-            output_path=output_file_path,
+            output_dir=output_file_path.parent,
+            safe_title=safe_title,
+            project_id=project_id,
+        )
+
+        compiled_path, actual_pages = dual_results.get(
+            doc_format, (output_file_path, max(1, page_count))
         )
 
         # Update SQLite record to status='ready'
@@ -322,6 +327,7 @@ async def get_document_status(
 async def download_document(
     project_id: str,
     doc_id: str,
+    format: Optional[str] = Query(None, description="Requested format: 'pdf', 'docx', 'tex', 'md'"),
     db: AsyncSession = Depends(get_db),
 ):
     stmt = select(GeneratedDocument).where(
@@ -350,17 +356,42 @@ async def download_document(
         )
 
     file_path = Path(doc.file_path)
-    if not file_path.exists():
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Document file not found on disk at '{doc.file_path}'",
-        )
+    output_dir = file_path.parent
 
-    media_type = MIME_TYPES.get(doc.format.lower(), "application/octet-stream")
-    download_filename = f"{doc.title}.{doc.format}"
+    # Determine requested format (default to generated doc format)
+    req_format = format.lower().strip() if format else doc.format.lower().strip()
+    if req_format not in MIME_TYPES:
+        req_format = doc.format.lower().strip()
+
+    target_file = output_dir / f"{doc.title}.{req_format}"
+
+    # If the requested format file is not already on disk, compile it on-the-fly
+    if not target_file.exists():
+        companion_md = output_dir / f"{doc.title}.md"
+        if companion_md.exists():
+            try:
+                md_content = companion_md.read_text(encoding="utf-8")
+                compiled_path, _ = compile_document(
+                    content=md_content,
+                    doc_type=doc.doc_type,
+                    target_format=req_format,
+                    title=doc.title.replace("_", " "),
+                    output_path=target_file,
+                    project_id=project_id,
+                )
+                target_file = compiled_path
+            except Exception as comp_err:
+                logger.warning(f"On-the-fly compilation for {req_format} failed: {comp_err}")
+
+    if not target_file.exists():
+        target_file = file_path
+        req_format = doc.format.lower().strip()
+
+    media_type = MIME_TYPES.get(req_format, "application/octet-stream")
+    download_filename = f"{doc.title}.{req_format}"
 
     return FileResponse(
-        path=str(file_path),
+        path=str(target_file),
         media_type=media_type,
         filename=download_filename,
     )

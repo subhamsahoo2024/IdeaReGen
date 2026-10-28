@@ -30,7 +30,7 @@ from app.core.storage import (
 )
 from app.db.database import async_session_factory
 from app.db.models import GeneratedDocument, Project
-from app.export.compiler import compile_document
+from app.export.compiler import compile_document, compile_dual_deliverables
 from app.schemas.report import ChapterSpec, ReportConfiguration
 from app.services.content_sanitizer import sanitize_academic_text
 from app.services.report_context import harvest_chapter_context
@@ -352,24 +352,21 @@ async def run_report_pipeline(
         await report_progress("stitching", f"Writing and Compiling Deliverables ({target_format.upper()})", 96)
 
         # 4a. Save Markdown Deliverable
-        md_output_path = safe_resolve_path(output_dir, f"{safe_title}_report.md")
-        with open(md_output_path, "w", encoding="utf-8") as f:
-            f.write(final_report_md)
+        # Step 4: Compile Dual Deliverables (PDF via Tectonic, DOCX via Pandoc, TEX, MD)
+        await report_progress("compiling", f"Compiling Deliverables into PDF & Word .docx", 93)
 
-        final_deliverable_path = md_output_path
-        actual_pages = max(1, len(final_report_md.split()) // 450)
+        dual_results = compile_dual_deliverables(
+            content=final_report_md,
+            doc_type="report",
+            title=f"{proj_title} - Engineering Project Report",
+            output_dir=output_dir,
+            safe_title=f"{safe_title}_report",
+            project_id=project_id,
+        )
 
-        # 4b. Compile to Target Deliverable Format if requested
-        if target_format in ("pdf", "docx", "tex"):
-            formatted_output_path = safe_resolve_path(output_dir, f"{safe_title}_report.{target_format}")
-            compiled_path, actual_pages = compile_document(
-                content=final_report_md,
-                doc_type="report",
-                target_format=target_format,
-                title=f"{proj_title} - Engineering Project Report",
-                output_path=formatted_output_path,
-            )
-            final_deliverable_path = compiled_path
+        final_deliverable_path, actual_pages = dual_results.get(
+            target_format, dual_results.get("pdf", (output_dir / f"{safe_title}_report.pdf", 1))
+        )
 
         # Step 5: Update Database Record
         if doc_id:

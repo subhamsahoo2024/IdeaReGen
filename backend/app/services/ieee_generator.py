@@ -33,7 +33,7 @@ from app.core.storage import (
 )
 from app.db.database import async_session_factory
 from app.db.models import GeneratedDocument, Project
-from app.export.compiler import compile_document
+from app.export.compiler import compile_document, compile_dual_deliverables
 from app.schemas.ieee_paper import IEEEConfiguration, IEEESectionSpec
 from app.services.content_sanitizer import sanitize_academic_text
 from app.services.ieee_context import harvest_ieee_context
@@ -596,6 +596,7 @@ async def run_ieee_pipeline(
         # 3a. Generate companion references.bib
         bib_path = output_dir / "references.bib"
         _generate_bibtex_file(project_id, bib_path)
+        bib_content = bib_path.read_text(encoding="utf-8") if bib_path.exists() else None
 
         # 3b. Stitch complete IEEE companion Markdown
         md_lines: List[str] = [
@@ -628,78 +629,22 @@ async def run_ieee_pipeline(
             output_path=tex_file_path,
         )
 
-        # Step 4: Compilation Phase
-        await report_progress("compiling", f"Compiling Deliverable into .{target_format}", 93)
+        # Step 4: Compilation Phase (Dual Delivery: PDF via Tectonic, DOCX via Pandoc)
+        await report_progress("compiling", f"Compiling Deliverables into PDF & Word .docx", 93)
 
-        pdf_compiled = False
-        final_deliverable_path = tex_file_path if target_format == "tex" else md_file_path
-        actual_pages = max(1, config.target_page_count)
+        dual_results = compile_dual_deliverables(
+            content=final_paper_md,
+            doc_type="ieee",
+            title=f"{proj_title} - IEEE Research Paper",
+            output_dir=output_dir,
+            safe_title=f"{safe_title}_IEEE_paper",
+            project_id=project_id,
+            bib_content=bib_content,
+        )
 
-        tectonic_bin = shutil.which("tectonic")
-        pdflatex_bin = shutil.which("pdflatex")
-        pdf_output_path = output_dir / f"{safe_title}_IEEE_paper.pdf"
-
-        if tectonic_bin:
-            try:
-                logger.info(f"Compiling IEEE paper via tectonic: {tectonic_bin}")
-                res = subprocess.run(
-                    [tectonic_bin, str(tex_file_path), "--outdir", str(output_dir)],
-                    capture_output=True,
-                    text=True,
-                    timeout=60,
-                )
-                if res.returncode == 0 and pdf_output_path.exists():
-                    pdf_compiled = True
-                    logger.info("Tectonic PDF compilation succeeded.")
-                else:
-                    logger.warning(f"Tectonic compilation returned non-zero ({res.returncode}): {res.stderr}")
-            except Exception as tec_err:
-                logger.warning(f"Error running tectonic: {tec_err}")
-
-        elif pdflatex_bin and not pdf_compiled:
-            try:
-                logger.info(f"Compiling IEEE paper via pdflatex: {pdflatex_bin}")
-                res = subprocess.run(
-                    [pdflatex_bin, "-interaction=nonstopmode", tex_file_path.name],
-                    cwd=str(output_dir),
-                    capture_output=True,
-                    text=True,
-                    timeout=60,
-                )
-                if pdf_output_path.exists():
-                    pdf_compiled = True
-                    logger.info("pdflatex PDF compilation succeeded.")
-                else:
-                    logger.warning(f"pdflatex did not produce PDF: {res.stderr}")
-            except Exception as pdf_err:
-                logger.warning(f"Error running pdflatex: {pdf_err}")
-
-        if target_format == "pdf" and not pdf_compiled:
-            logger.info("Using internal high-fidelity compiler for IEEE PDF deliverable.")
-            compiled_path, actual_pages = compile_document(
-                content=final_paper_md,
-                doc_type="ieee",
-                target_format="pdf",
-                title=f"{proj_title} - IEEE Research Paper",
-                output_path=pdf_output_path,
-            )
-            final_deliverable_path = compiled_path
-        elif target_format == "pdf" and pdf_compiled:
-            final_deliverable_path = pdf_output_path
-        elif target_format == "docx":
-            docx_output_path = output_dir / f"{safe_title}_IEEE_paper.docx"
-            compiled_path, actual_pages = compile_document(
-                content=final_paper_md,
-                doc_type="ieee",
-                target_format="docx",
-                title=f"{proj_title} - IEEE Research Paper",
-                output_path=docx_output_path,
-            )
-            final_deliverable_path = compiled_path
-        elif target_format == "tex":
-            final_deliverable_path = tex_file_path
-        else:
-            final_deliverable_path = md_file_path
+        final_deliverable_path, actual_pages = dual_results.get(
+            target_format, dual_results.get("pdf", (output_dir / f"{safe_title}_IEEE_paper.pdf", max(1, config.target_page_count)))
+        )
 
         # Step 5: Update Database Record
         if doc_id:

@@ -249,10 +249,11 @@ export async function generateDocument(
 }
 
 /**
- * Returns the direct URL for downloading a generated document.
+ * Returns the direct URL for downloading a generated document with optional format override.
  */
-export function getDownloadUrl(projectId: string, docId: string): string {
-  return `${API_BASE_URL}/api/projects/${encodeURIComponent(projectId)}/documents/${encodeURIComponent(docId)}/download`;
+export function getDownloadUrl(projectId: string, docId: string, format?: "pdf" | "docx" | "tex" | "md"): string {
+  const query = format ? `?format=${encodeURIComponent(format)}` : "";
+  return `${API_BASE_URL}/api/projects/${encodeURIComponent(projectId)}/documents/${encodeURIComponent(docId)}/download${query}`;
 }
 
 /**

@@ -8,7 +8,6 @@ import {
   Check,
   X,
   ChevronDown,
-  Sparkles,
   Layers,
 } from "lucide-react";
 import { clsx } from "clsx";

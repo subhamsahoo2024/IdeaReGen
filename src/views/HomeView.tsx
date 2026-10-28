@@ -12,7 +12,6 @@ import {
   Clock,
   PaperclipIcon,
   Tag,
-  Sparkles,
   ArrowRight,
   SlidersHorizontal,
 } from "lucide-react";
@@ -21,7 +20,7 @@ import { clsx } from "clsx";
 import { useWorkspace } from "../context/WorkspaceContext";
 import Modal from "../components/ui/Modal";
 import { toast } from "../components/ui/Toast";
-import type { CreateProjectForm, Project } from "../types";
+import type { Project } from "../types";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 

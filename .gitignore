@@ -44,5 +44,3 @@ AGENTS.md
 *.njsproj
 *.sln
 *.sw?
-test_*.*
-verify_*.*

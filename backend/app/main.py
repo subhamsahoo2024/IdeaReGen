@@ -18,8 +18,8 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="Academic & Innovation Copilot Workbench API",
-    description="Local AI Research Workbench backend for college students & innovation labs.",
+    title="IdeaReGen - Ideate, Research, Generate API",
+    description="IdeaReGen - Ideate, Research, Generate: Local AI Research Workbench backend for college students & innovation labs.",
     version="0.2.0",
     lifespan=lifespan,
 )

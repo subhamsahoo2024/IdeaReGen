@@ -325,7 +325,7 @@ async def run_report_pipeline(
             f"# {proj_title}",
             "",
             "**Document Type:** Comprehensive Technical Project Report  ",
-            "**Prepared by:** Academic & Innovation Copilot Workbench  ",
+            "**Prepared by:** IdeaReGen - Ideate, Research, Generate  ",
             f"**Target Scope:** Engineering Specification & Deliverable ({config.target_page_count} Pages)  ",
             "**Status:** Verified Publication Deliverable  ",
             "",

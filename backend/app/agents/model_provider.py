@@ -1,5 +1,5 @@
 """
-LLM Provider Abstraction for Continuous Academic Copilot.
+LLM Provider Abstraction for IdeaReGen - Ideate, Research, Generate.
 Supports Google Gemini (via langchain-google-genai) and Groq (via langchain-groq)
 with fast timeouts, active model sanitization, and automatic fallback.
 """

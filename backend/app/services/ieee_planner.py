@@ -1,8 +1,8 @@
 """
-Section Planner for Pipeline B (IEEE Research Paper Generator).
+Section Planner for Pipeline B (Research Paper Generator).
 
 Generates structured academic paper section plans and allocates word budgets based
-on target page count (~800 words/page in standard two-column IEEEtran format).
+on target page count (~800 words/page in standard two-column format).
 """
 
 import logging
@@ -14,7 +14,7 @@ from app.schemas.ieee_paper import IEEEConfiguration, IEEESectionSpec
 
 logger = logging.getLogger(__name__)
 
-# Math & Table Guardrails for IEEE Paper Section Drafting
+# Math & Table Guardrails for Research Paper Section Drafting
 IEEE_DRAFTING_GUARDRAILS = {
     "latex_math": (
         "Standalone equations must be wrapped in $$ ... $$ or \\begin{equation} ... \\end{equation}. "
@@ -29,7 +29,7 @@ IEEE_DRAFTING_GUARDRAILS = {
     ),
 }
 
-# Standard IEEE Section Registry with two-column paper ratio allocations
+# Standard Section Registry with two-column research paper ratio allocations
 # Abstract is allocated a fixed academic abstract budget (~200 words).
 # The remaining word budget is distributed across sections I to V.
 IEEE_STANDARD_SECTIONS = [
@@ -99,7 +99,7 @@ def _get_project_title(project_id: str) -> str:
             if row and row["title"]:
                 return str(row["title"])
     except Exception as exc:
-        logger.warning(f"Could not fetch project title for IEEE paper '{project_id}': {exc}")
+        logger.warning(f"Could not fetch project title for research paper '{project_id}': {exc}")
 
     return "Autonomous Research & Engineering Paper"
 
@@ -107,14 +107,14 @@ def _get_project_title(project_id: str) -> str:
 def get_ieee_section_plan(config: IEEEConfiguration) -> List[IEEESectionSpec]:
     """
     Computes total word budget (config.target_page_count * 800 words) and
-    allocates words to each IEEE section according to conference paper standards.
+    allocates words to each section according to research paper standards.
     """
     if config.custom_sections and len(config.custom_sections) > 0:
-        logger.info(f"Using {len(config.custom_sections)} custom sections provided for IEEE paper.")
+        logger.info(f"Using {len(config.custom_sections)} custom sections provided for research paper.")
         return config.custom_sections
 
     pages = max(2, min(config.target_page_count, 12))
-    # Standard IEEE conference paper has ~800 words per 2-column page
+    # Standard research paper has ~800 words per 2-column page
     total_words = pages * 800
 
     proj_title = config.title or _get_project_title(config.project_id)
@@ -147,7 +147,7 @@ def get_ieee_section_plan(config: IEEEConfiguration) -> List[IEEESectionSpec]:
         sections.append(spec)
 
     logger.info(
-        f"Generated IEEE section plan for project '{config.project_id}': "
+        f"Generated research paper section plan for project '{config.project_id}': "
         f"{len(sections)} sections, {total_words} target words across {pages} pages."
     )
     return sections

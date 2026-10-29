@@ -1,8 +1,8 @@
 """
-Context Harvester for Pipeline B (IEEE Research Paper Generator).
+Context Harvester for Pipeline B (Research Paper Generator).
 
 Harvests, filters, and token-budgets project artifacts, verified literature benchmarks,
-diagram summaries, and hierarchical ChromaDB chunks for individual IEEE sections.
+diagram summaries, and hierarchical ChromaDB chunks for individual research paper sections.
 Strictly enforces a 1,800-token ceiling using tiktoken (cl100k_base) clamped cleanly
 at sentence boundaries.
 """
@@ -95,7 +95,7 @@ def _fetch_diagram_summaries(
                 summaries.append(f"Diagram [{row['file_name']}]: {s}")
         conn.close()
     except Exception as exc:
-        logger.warning(f"Error fetching diagram summaries for IEEE paper '{project_id}': {exc}")
+        logger.warning(f"Error fetching diagram summaries for research paper '{project_id}': {exc}")
 
     return summaries
 
@@ -163,7 +163,7 @@ def _fetch_verified_citations(
             })
         conn.close()
     except Exception as exc:
-        logger.warning(f"Error fetching literature citations for IEEE paper '{project_id}': {exc}")
+        logger.warning(f"Error fetching literature citations for research paper '{project_id}': {exc}")
 
     return papers
 
@@ -175,7 +175,7 @@ def harvest_ieee_context(
     max_tokens: int = MAX_IEEE_SECTION_CONTEXT_TOKENS,
 ) -> str:
     """
-    Harvests, filters, and token-budgets context streams for an individual IEEE section:
+    Harvests, filters, and token-budgets context streams for an individual research paper section:
     1. If spec.requires_citations: Retrieves verified entries from LiteratureReference
        formatted as a key-summary list with \\cite{key}.
     2. If spec.requires_diagram_context: Retrieves vision summaries from ProjectArtifact.
@@ -193,7 +193,7 @@ def harvest_ieee_context(
                 cite = p["citation_key"]
                 title = p["title"]
                 year = p.get("year") or "n.d."
-                venue = p.get("venue") or "IEEE"
+                venue = p.get("venue") or "Academic Venue"
                 authors_str = ", ".join(p["authors"][:3]) if p["authors"] else "et al."
                 abstract_clean = _clean_truncate(p.get("abstract") or "", max_chars=220)
                 lit_lines.append(
@@ -230,7 +230,7 @@ def harvest_ieee_context(
                     doc_lines.append(f"[Source: {src_name} | {crumb}]:\n{clean_txt}")
             context_sections.append("\n\n".join(doc_lines))
     except Exception as exc:
-        logger.warning(f"Error querying hierarchical vector chunks for IEEE section '{spec.section_id}': {exc}")
+        logger.warning(f"Error querying hierarchical vector chunks for research paper section '{spec.section_id}': {exc}")
 
     # Fallback if empty
     if not context_sections:
@@ -253,7 +253,7 @@ def harvest_ieee_context(
         clamped_context += "."
 
     logger.info(
-        f"Harvested IEEE context for section '{spec.section_id}': "
+        f"Harvested research paper context for section '{spec.section_id}': "
         f"{count_tokens(clamped_context)} tokens (budget: {max_tokens})"
     )
 

@@ -23,13 +23,13 @@
 {%- for author in authors %}
 \IEEEauthorblockN{ {{- author.name -}} }
 \IEEEauthorblockA{\textit{ {{- author.affiliation | default("Autonomous AI Systems & Academic Engineering Laboratory") -}} } \\
-{{ author.email | default("academic-workbench@local") }}}
+{{ author.email | default("idearegen@local") }}}
 {%- if not loop.last %} \and {% endif %}
 {%- endfor %}
 {%- else %}
-\IEEEauthorblockN{Academic \& Innovation Copilot Workbench Research Team}
+\IEEEauthorblockN{IdeaReGen - Ideate, Research, Generate Team}
 \IEEEauthorblockA{\textit{Autonomous AI Systems \& Academic Engineering Laboratory} \\
-academic-workbench@local}
+idearegen@local}
 {%- endif %}
 }
 

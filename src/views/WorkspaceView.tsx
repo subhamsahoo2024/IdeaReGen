@@ -27,7 +27,7 @@ import { toast } from "../components/ui/Toast";
  *    - Back to Projects button (#back-to-projects-btn)
  *    - Interactive breadcrumb navigation & quick project switcher
  *    - Inline editable title (click pencil or title to edit, Enter to save)
- *    - Target deliverable type badge (IEEE Research Paper vs Project Report)
+ *    - Target deliverable type badge (Research Paper vs Project Report)
  *
  * 2. 3-PANE LAYOUT:
  *    - Left Panel: Artifact & File Manager (Upload, Search, Preview, Delete)
@@ -134,7 +134,8 @@ export default function WorkspaceView() {
             title="Return to Projects Hub"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Projects Hub</span>
+            <img src="/Idearegen_icon.png" alt="IdeaReGen" className="w-3.5 h-3.5 object-contain" />
+            <span className="hidden sm:inline">IdeaReGen Hub</span>
           </button>
 
           <ChevronRight className="w-3.5 h-3.5 text-slate-700 flex-shrink-0" />
@@ -255,7 +256,7 @@ export default function WorkspaceView() {
             ) : (
               <FileText className="w-3 h-3 text-sky-400" />
             )}
-            <span>{activeProject.targetType === "ieee" ? "IEEE Paper" : "Project Report"}</span>
+            <span>{activeProject.targetType === "ieee" ? "Research Paper" : "Project Report"}</span>
           </span>
 
           <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-slate-900 border border-slate-800 text-[10px] text-slate-400">

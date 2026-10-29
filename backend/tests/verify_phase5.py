@@ -7,7 +7,7 @@ Executes all verification criteria:
    - Verifies exact token count stays <= 500 via tiktoken.
    - Verifies clean sentence/punctuation boundary without mid-word cuts.
 2. Section Looping & Memory Check:
-   - Generates a 4-page IEEE draft (~2,000 words across 6 sequential sections).
+   - Generates a 4-page research paper draft (~2,000 words across 6 sequential sections).
    - Monitors RSS memory (psutil) before, during each section, and after compilation.
    - Verifies sequential execution, memory stays flat and strictly <500MB.
 3. Artifact & Citation Grounding Check:
@@ -124,7 +124,7 @@ async def test_2_and_3_section_looping_memory_and_grounding(project_id: str):
     doc_type = "ieee"
     title = "Autonomous Perimeter Surveillance and Dynamic Mesh Drone Network"
 
-    print(f"[*] Initiating 4-Page IEEE Synthesis Workflow (~2,000 words across 6 sections)...")
+    print(f"[*] Initiating 4-Page Research Paper Synthesis Workflow (~2,000 words across 6 sections)...")
 
     section_timings = []
     section_memories = []

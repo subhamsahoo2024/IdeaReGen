@@ -156,7 +156,7 @@ export default function ReportPreview({ content }: ReportPreviewProps) {
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition-colors shadow-lg shadow-indigo-500/20 whitespace-nowrap"
             >
               <FileDown className="w-3.5 h-3.5" />
-              Export IEEE PDF
+              Export PDF
             </motion.button>
           </div>
         </div>
@@ -217,13 +217,16 @@ export default function ReportPreview({ content }: ReportPreviewProps) {
             id="report-document"
             className="mx-auto max-w-2xl bg-white rounded-xl shadow-2xl shadow-black/40 min-h-[calc(100vh-14rem)] px-10 py-12"
           >
-            {/* IEEE-style paper header decoration */}
+            {/* Research paper header decoration */}
             <div className="mb-6 pb-4 border-b-2 border-slate-200">
               <div className="flex items-center justify-between mb-1">
-                <span className="text-[9px] uppercase tracking-widest text-slate-400 font-semibold">
-                  Agentic AI Research Workbench
-                </span>
-                <span className="text-[9px] text-slate-400">Draft</span>
+                <div className="flex items-center gap-1.5">
+                  <img src="/Idearegen_icon.png" alt="IdeaReGen" className="w-3.5 h-3.5 object-contain" />
+                  <span className="text-[9px] uppercase tracking-widest text-slate-500 font-semibold">
+                    IdeaReGen - Ideate, Research, Generate
+                  </span>
+                </div>
+                <span className="text-[9px] text-slate-400 font-medium">Draft</span>
               </div>
             </div>
 

@@ -188,7 +188,7 @@ async def list_documents(
     "/generate",
     response_model=GeneratedDocResponse,
     status_code=status.HTTP_202_ACCEPTED,
-    summary="Generate a compiled report or IEEE paper deliverable asynchronously",
+    summary="Generate a compiled report or research paper deliverable asynchronously",
 )
 async def generate_document(
     project_id: str,
@@ -213,7 +213,7 @@ async def generate_document(
             detail="Unsupported format. Allowed formats: 'pdf', 'docx', 'tex', 'md'.",
         )
 
-    prefix = "IEEE_Paper" if payload.doc_type == "ieee" else "Project_Report"
+    prefix = "Research_Paper" if payload.doc_type == "ieee" else "Project_Report"
     base_title = payload.title.strip() if payload.title else f"{prefix}_{int(time.time())}"
     safe_title = sanitize_filename(base_title)
     filename = f"{safe_title}.{doc_format}"

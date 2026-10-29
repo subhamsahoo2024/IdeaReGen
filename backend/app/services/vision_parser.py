@@ -1,5 +1,5 @@
 """
-Multimodal Vision Parser Service for Academic & Innovation Copilot Workbench.
+Multimodal Vision Parser Service for IdeaReGen - Ideate, Research, Generate.
 
 Analyzes technical drawings, architecture diagrams, and concept sketches using
 Google Gemini API (gemini-3.8-flash) with local Ollama

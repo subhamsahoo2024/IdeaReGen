@@ -10,7 +10,7 @@ import WorkspaceView from "./views/WorkspaceView";
  * ═══════════════════════════════════════════════════════════════════════════
  *
  * 1. HOME SCREEN LOADS FIRST
- *    - On launch: HomeView is shown (header with "Academic Copilot Workbench").
+ *    - On launch: HomeView is shown (header with "IdeaReGen - Ideate, Research, Generate").
  *    - "New Project" button (#create-project-btn) opens the create modal.
  *    - Filling only the title and clicking "Create Project" immediately
  *      navigates into the WorkspaceView for that project.

@@ -1,5 +1,5 @@
 """
-Persona & Prompt Construction for Academic & Innovation Mentor.
+Persona & Prompt Construction for IdeaReGen - Ideate, Research, Generate.
 """
 from typing import Any, Dict, List
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
@@ -19,7 +19,7 @@ ACADEMIC_MENTOR_SYSTEM_PROMPT = """You are a senior university research advisor,
 {retrieved_context}
 """
 
-ROUTER_SYSTEM_PROMPT = """You are an intent classification routing engine for an academic research copilot workbench.
+ROUTER_SYSTEM_PROMPT = """You are an intent classification routing engine for IdeaReGen - Ideate, Research, Generate.
 Analyze the user's latest query along with recent conversation context and categorize the user's intent into EXACTLY ONE of the following categories:
 
 - literature_review: Inquiring about published research, academic papers, state of the art, related works, prior art, citations, or literature benchmarking.

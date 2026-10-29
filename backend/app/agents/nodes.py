@@ -1,5 +1,5 @@
 """
-Specialized LangGraph Nodes for Continuous Academic Copilot.
+Specialized LangGraph Nodes for IdeaReGen - Ideate, Research, Generate.
 Includes Intent Routing, Two-Stage Hierarchical Vector Retrieval, Autonomous Tool Execution, and Prompt Assembly.
 """
 import asyncio

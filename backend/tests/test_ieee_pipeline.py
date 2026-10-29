@@ -1,8 +1,8 @@
 r"""
-Unit and Integration Test Suite for Pipeline B (IEEE Research Paper Generator).
+Unit and Integration Test Suite for Pipeline B (Research Paper Generator).
 
 Validates:
-1. IEEE Schema Validation (IEEEConfiguration, IEEESectionSpec, IEEEGenerationProgress).
+1. Schema Validation (IEEEConfiguration, IEEESectionSpec, IEEEGenerationProgress).
 2. Section Planner & Budgeting (get_ieee_section_plan): 6 pages -> 4,800 words proportional distribution.
 3. Context Harvester (harvest_ieee_context): <= 1,800 tokens, citations (\\cite{key}), diagram summaries.
 4. BibTeX Generation (_generate_bibtex_file): Formats valid BibTeX references.bib from literature_cache.
@@ -72,7 +72,7 @@ class TestIEEEPipeline(unittest.TestCase):
         cls.enc = tiktoken.get_encoding("cl100k_base")
 
     def test_01_ieee_schemas(self):
-        """Validates Pydantic data models for IEEE pipeline."""
+        """Validates Pydantic data models for research paper pipeline."""
         spec = IEEESectionSpec(
             section_id="methodology",
             title="III. Methodology & System Architecture",
@@ -291,8 +291,8 @@ class TestIEEEPipeline(unittest.TestCase):
 
         # Assert companion files exist in output directory
         output_dir = deliverable_path.parent
-        tex_files = list(output_dir.glob("*_IEEE_paper.tex"))
-        md_files = list(output_dir.glob("*_IEEE_paper.md"))
+        tex_files = list(output_dir.glob("*_research_paper.tex"))
+        md_files = list(output_dir.glob("*_research_paper.md"))
         bib_files = list(output_dir.glob("references.bib"))
 
         self.assertGreaterEqual(len(tex_files), 1)

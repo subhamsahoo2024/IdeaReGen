@@ -13,9 +13,9 @@ if hasattr(sys.stdout, "reconfigure"):
 
 SAMPLE_DOCUMENT = r"""# Autonomous Perimeter Surveillance and Dynamic Mesh Drone Network
 
-**Author:** Academic & Innovation Copilot Workbench Research Team  
+**Author:** IdeaReGen - Ideate, Research, Generate Team  
 **Affiliation:** Autonomous AI Systems & Academic Engineering Laboratory  
-**Publication Venue:** IEEE Conference / Journal Submission Draft  
+**Publication Venue:** Academic Conference / Journal Submission Draft  
 
 ---
 

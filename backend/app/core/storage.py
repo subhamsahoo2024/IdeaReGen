@@ -40,7 +40,7 @@ def ensure_project_storage(project_id: str) -> Tuple[Path, Path]:
     """
     Create sandboxed project directories:
       - uploads/ (for user-uploaded notes, PDFs, images, data)
-      - output/ (for compiled reports and IEEE papers)
+      - output/ (for compiled reports and research papers)
     Returns: (uploads_dir, output_dir)
     """
     project_dir = get_project_dir(project_id)

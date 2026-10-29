@@ -1,12 +1,12 @@
 """
-Pydantic Schemas for Pipeline B (IEEE Research Paper Generator).
+Pydantic Schemas for Pipeline B (Research Paper Generator).
 """
 from typing import List, Literal, Optional
 from pydantic import BaseModel, Field
 
 
 class IEEESectionSpec(BaseModel):
-    """Specification for an individual IEEE paper section."""
+    """Specification for an individual research paper section."""
     section_id: str = Field(..., description="Unique section identifier e.g. 'abstract', 'intro', 'methodology'")
     title: str = Field(..., description="Full descriptive section title e.g. 'I. Introduction'")
     target_words: int = Field(..., description="Target word count allocated for this section")
@@ -19,13 +19,13 @@ class IEEESectionSpec(BaseModel):
 
 
 class IEEEConfiguration(BaseModel):
-    """Configuration payload for generating an IEEE research paper."""
+    """Configuration payload for generating a research paper."""
     project_id: str = Field(..., description="Target project UUID")
     title: Optional[str] = Field(default=None, description="Paper title; defaults to Project title if None")
-    target_page_count: int = Field(default=6, ge=2, le=12, description="Target total pages for IEEE 2-column paper (~800 words/page)")
+    target_page_count: int = Field(default=6, ge=2, le=12, description="Target total pages for 2-column research paper (~800 words/page)")
     format: Literal["pdf", "tex", "md", "docx"] = Field(default="pdf", description="Primary output deliverable format")
     author_name: Optional[str] = Field(
-        default="Academic & Innovation Copilot Workbench Research Team",
+        default="IdeaReGen - Ideate, Research, Generate Team",
         description="Author or research group name"
     )
     author_affiliation: Optional[str] = Field(
@@ -39,8 +39,8 @@ class IEEEConfiguration(BaseModel):
 
 
 class IEEEPlanRequest(BaseModel):
-    """Request payload for proposing an initial IEEE paper section outline."""
-    target_page_count: int = Field(default=6, ge=2, le=12, description="Target IEEE paper pages")
+    """Request payload for proposing an initial research paper section outline."""
+    target_page_count: int = Field(default=6, ge=2, le=12, description="Target research paper pages")
     title: Optional[str] = Field(default=None, description="Optional custom title")
     author_name: Optional[str] = Field(default=None, description="Optional author name")
     author_affiliation: Optional[str] = Field(default=None, description="Optional affiliation")
@@ -56,7 +56,7 @@ class IEEEPlanResponse(BaseModel):
 
 
 class IEEEGenerationProgress(BaseModel):
-    """Real-time progress and completion status of an IEEE paper generation task."""
+    """Real-time progress and completion status of a research paper generation task."""
     doc_id: str
     project_id: str
     status: Literal["planning", "drafting", "stitching", "compiling", "ready", "failed"]

@@ -2,11 +2,11 @@
 Document Compilation Engines.
 Supports compiling synthesized academic markdown into:
 1. Markdown (.md): Direct UTF-8 deliverable.
-2. LaTeX (.tex): Academic IEEE conference or technical report template rendered via Jinja2.
-3. Adobe PDF (.pdf): Strict two-column IEEE PDF compiled via embedded Tectonic engine,
+2. LaTeX (.tex): Academic research paper or technical report template rendered via Jinja2.
+3. Adobe PDF (.pdf): Strict two-column research paper PDF compiled via embedded Tectonic engine,
    or publication-grade vector-rendered multi-page deliverable via PyMuPDF.
 4. Microsoft Word (.docx): Formatted document with OMML math equations, styled tables,
-   two-column section layout for IEEE, and code callout blocks via Pandoc and python-docx.
+   two-column section layout for research papers, and code callout blocks via Pandoc and python-docx.
 """
 
 import logging
@@ -497,7 +497,7 @@ def render_ieee_latex(
     bib_name: Optional[str] = "references",
     has_bib: bool = False,
 ) -> str:
-    """Renders official IEEEtran LaTeX template via Jinja2."""
+    """Renders official two-column research paper LaTeX template via Jinja2."""
     template = jinja_env.get_template("ieee_template.tex.j2")
     return template.render(
         title=title,
@@ -522,7 +522,7 @@ def render_report_latex(
     return template.render(
         title=title,
         chapters=chapters,
-        author=author or r"Academic \& Innovation Copilot Workbench",
+        author=author or r"IdeaReGen - Ideate, Research, Generate",
         bib_name=bib_name,
         has_bib=has_bib,
     )
@@ -575,8 +575,8 @@ def compile_latex_deliverable(
 
 def compile_tex_with_tectonic(tex_path: Path, output_pdf: Path) -> Tuple[bool, int]:
     """
-    Compiles a .tex file into a strict two-column IEEE PDF (or report PDF) using the local Tectonic engine.
-    Stages official IEEEtran.cls into the compilation directory for zero-error offline execution.
+    Compiles a .tex file into a strict two-column research paper PDF (or report PDF) using the local Tectonic engine.
+    Stages official document class into the compilation directory for zero-error offline execution.
     Returns: (success: bool, page_count: int)
     """
     tectonic_bin = get_tectonic_path()
@@ -644,7 +644,7 @@ def compile_docx_with_pandoc(
     """
     Compiles synthesized markdown into a styled Microsoft Word document (.docx)
     using Pandoc for table and equation conversion, post-processed with python-docx
-    for strict 2-column IEEE layout or styled single-column Project Report layout.
+    for strict 2-column research paper layout or styled single-column Project Report layout.
     """
     try:
         import pypandoc
@@ -678,7 +678,7 @@ def compile_docx_with_pandoc(
         doc = Document(str(output_path))
 
         if doc_type.lower() == "ieee":
-            # Strict 2-column layout for IEEE papers
+            # Strict 2-column layout for research papers
             for sec in doc.sections:
                 sec.top_margin = Inches(0.75)
                 sec.bottom_margin = Inches(0.75)
@@ -758,7 +758,7 @@ def compile_docx_deliverable(
         subtitle = doc.add_paragraph()
         subtitle.alignment = WD_ALIGN_PARAGRAPH.CENTER
         sub_run = subtitle.add_run(
-            f"{doc_type.upper()} Deliverable | Academic & Innovation Copilot Workbench"
+            f"{'RESEARCH PAPER' if doc_type.lower() == 'ieee' else doc_type.upper()} Deliverable | IdeaReGen - Ideate, Research, Generate"
         )
         sub_run.font.italic = True
         sub_run.font.color.rgb = RGBColor(100, 116, 139)
@@ -968,7 +968,7 @@ def compile_pdf_deliverable(
             )
             cursor_y += 26
 
-            sub_text = f"{doc_type.upper()} Deliverable | Academic & Innovation Copilot Workbench"
+            sub_text = f"{'RESEARCH PAPER' if doc_type.lower() == 'ieee' else doc_type.upper()} Deliverable | IdeaReGen - Ideate, Research, Generate"
             current_page.insert_text(
                 fitz.Point(MARGIN_LEFT, cursor_y + 10),
                 sub_text,
@@ -1346,7 +1346,7 @@ def compile_dual_deliverables(
     Simultaneously compiles all deliverable formats:
     - Markdown (.md)
     - LaTeX (.tex) rendered via Jinja2
-    - Two-column IEEE PDF or Report PDF (.pdf) compiled via Tectonic
+    - Two-column Research Paper PDF or Report PDF (.pdf) compiled via Tectonic
     - Styled Word document (.docx) compiled via Pandoc and styled with python-docx
     - Companion BibTeX bibliography (.bib) if provided
     """

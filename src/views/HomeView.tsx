@@ -7,8 +7,6 @@ import {
   Wifi,
   WifiOff,
   Trash2,
-  FlaskConical,
-  Folder,
   Clock,
   PaperclipIcon,
   Tag,
@@ -104,7 +102,7 @@ function ProjectCard({ project }: { project: Project }) {
             ) : (
               <FileText className="w-3 h-3 text-sky-400" />
             )}
-            {project.targetType === "ieee" ? "IEEE Research Paper" : "Project Report"}
+            {project.targetType === "ieee" ? "Research Paper" : "Project Report"}
           </span>
 
           <button
@@ -238,6 +236,15 @@ function CreateProjectModal({ open, onClose }: { open: boolean; onClose: () => v
 
   return (
     <Modal open={open} onClose={onClose} title="Create New Project" maxWidth="max-w-xl">
+      <div className="flex items-center gap-3.5 pb-3.5 mb-4 border-b border-slate-800">
+        <div className="w-12 h-12 rounded-xl overflow-hidden border border-slate-700/80 bg-white shadow-md flex-shrink-0 flex items-center justify-center p-1">
+          <img src="/IdeaReGen_logo.png" alt="IdeaReGen Logo" className="w-full h-full object-contain" />
+        </div>
+        <div>
+          <h3 className="text-sm font-bold text-slate-100">Launch a New Workspace</h3>
+          <p className="text-xs text-slate-400">Ideate, aggregate research literature, and synthesize academic deliverables.</p>
+        </div>
+      </div>
       <form onSubmit={handleSubmit} className="space-y-4">
         {/* Project Title */}
         <div>
@@ -292,7 +299,7 @@ function CreateProjectModal({ open, onClose }: { open: boolean; onClose: () => v
             >
               <BookOpen className="w-4 h-4 text-violet-400 flex-shrink-0" />
               <div>
-                <p className="font-semibold text-slate-200">IEEE Research Paper</p>
+                <p className="font-semibold text-slate-200">Research Paper</p>
                 <p className="text-[10px] text-slate-400 mt-0.5">Academic two-column standard</p>
               </div>
             </button>
@@ -451,20 +458,20 @@ export default function HomeView() {
       {/* ── Header ────────────────────────────────────────────────────────── */}
       <header className="sticky top-0 z-30 flex items-center justify-between px-8 py-4 bg-slate-950/80 backdrop-blur-md border-b border-slate-800/80">
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-indigo-600 via-indigo-500 to-violet-500 flex items-center justify-center shadow-lg shadow-indigo-500/20">
-            <FlaskConical className="w-5 h-5 text-white" />
+          <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-indigo-600/30 via-indigo-500/20 to-violet-500/30 border border-indigo-500/30 flex items-center justify-center shadow-lg shadow-indigo-500/20 p-1">
+            <img src="/Idearegen_icon.png" alt="IdeaReGen Icon" className="w-6 h-6 object-contain" />
           </div>
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-sm font-bold text-slate-100 tracking-tight">
-                Academic Copilot Workbench
+                IdeaReGen
               </h1>
               <span className="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
-                v0.2.0
+                v0.1.0
               </span>
             </div>
-            <p className="text-[11px] text-slate-500 mt-0.5">
-              Local AI Research & Academic Deliverable Copilot
+            <p className="text-[11px] text-slate-400 mt-0.5 font-medium">
+              IdeaReGen - Ideate, Research, Generate
             </p>
           </div>
         </div>
@@ -484,7 +491,7 @@ export default function HomeView() {
             ) : (
               <WifiOff className="w-3.5 h-3.5 text-slate-500" />
             )}
-            <span>{isBackendOnline ? "FastAPI Connected" : "Local Standalone"}</span>
+            <span>{isBackendOnline ? "FastAPI Connected" : "Online"}</span>
           </div>
 
           {/* "+ Create New Project" Primary Button */}
@@ -587,7 +594,7 @@ export default function HomeView() {
             )}
           >
             <BookOpen className="w-3.5 h-3.5" />
-            <span>IEEE Papers</span>
+            <span>Research Papers</span>
             <span
               className={clsx(
                 "px-1.5 py-0.2 rounded-full text-[10px]",
@@ -619,8 +626,8 @@ export default function HomeView() {
               exit={{ opacity: 0 }}
               className="flex flex-col items-center justify-center py-20 px-4 text-center rounded-2xl border border-dashed border-slate-800 bg-slate-900/30"
             >
-              <div className="w-16 h-16 rounded-2xl bg-slate-900 border border-slate-800 flex items-center justify-center shadow-lg shadow-black/40 mb-4">
-                <Folder className="w-8 h-8 text-slate-600" />
+              <div className="w-20 h-20 rounded-2xl bg-white border border-slate-700/80 flex items-center justify-center shadow-xl shadow-indigo-500/10 mb-4 p-1.5 overflow-hidden">
+                <img src="/IdeaReGen_logo.png" alt="IdeaReGen Logo" className="w-full h-full object-contain" />
               </div>
               <h3 className="text-base font-semibold text-slate-200">
                 {searchQuery || filterType !== "all"

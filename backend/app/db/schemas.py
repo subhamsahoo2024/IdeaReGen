@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field, field_validator
 class ProjectCreate(BaseModel):
     title: str = Field(..., min_length=1, max_length=255, description="Project title")
     description: Optional[str] = Field(None, description="Optional project description or domain scope")
-    target_type: Literal["report", "ieee"] = Field("report", description="Target deliverable format")
+    target_type: Literal["report", "ieee"] = Field("report", description="Target deliverable format ('report' for Project Report or 'ieee' for Research Paper)")
 
 
 class ProjectUpdate(BaseModel):
@@ -99,7 +99,7 @@ class ChatMessageResponse(BaseModel):
 # ─── Document Generation Schemas ─────────────────────────────────────────────
 
 class GenerateDocRequest(BaseModel):
-    doc_type: Literal["report", "ieee"] = Field("report", description="Target report format")
+    doc_type: Literal["report", "ieee"] = Field("report", description="Target document format ('report' for Project Report or 'ieee' for Research Paper)")
     format: Literal["pdf", "docx", "tex", "md"] = Field("pdf", description="File extension / format")
     page_count: int = Field(default=6, ge=1, le=50, description="Estimated target page count")
     title: Optional[str] = Field(None, description="Optional custom document title")

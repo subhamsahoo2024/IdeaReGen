@@ -1,5 +1,5 @@
 """
-Agent package for the Academic & Innovation Copilot Workbench.
+Agent package for IdeaReGen - Ideate, Research, Generate.
 """
 from app.agents.state import AgentState
 from app.agents.graph import agent_graph, run_agent_stream

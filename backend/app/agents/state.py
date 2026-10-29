@@ -1,5 +1,5 @@
 """
-Agent State Definition for Continuous Academic & Innovation Copilot.
+Agent State Definition for IdeaReGen - Ideate, Research, Generate.
 """
 import contextvars
 from typing import Any, Dict, List, Literal, Optional, TypedDict

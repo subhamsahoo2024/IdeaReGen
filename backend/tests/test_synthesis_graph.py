@@ -3,7 +3,7 @@ Comprehensive Test Suite for Section-by-Section Document Synthesis Engine.
 
 Validates:
 1. SynthesisState structure & properties.
-2. outline_planner_node for both IEEE and Report document types with word allocations.
+2. outline_planner_node for both Research Paper and Report document types with word allocations.
 3. section_drafter_node context harvesting, citation enforcement (\\cite{...}), and diagram ingestion.
 4. stitcher_node contiguous document assembly, front-matter, and bibliography.
 5. Conditional edge loop routing in LangGraph.
@@ -206,12 +206,12 @@ def create_test_project_db(db_path: Path):
 
 
 def test_outline_planner():
-    print("\n--- 1. Testing Outline Planner Node (IEEE vs Report) ---")
+    print("\n--- 1. Testing Outline Planner Node (Research Paper vs Report) ---")
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp_dir:
         test_db = Path(tmp_dir) / "workbench.db"
         create_test_project_db(test_db)
 
-        # Test IEEE outline generation
+        # Test research paper outline generation
         ieee_state: SynthesisState = {
             "project_id": "test-synthesis-proj",
             "document_type": "ieee",
@@ -221,11 +221,11 @@ def test_outline_planner():
             output = outline_planner_node(ieee_state)
 
         outline = output["sections_outline"]
-        print(f"  IEEE sections planned ({len(outline)}):")
+        print(f"  Research paper sections planned ({len(outline)}):")
         for s in outline:
             print(f"    - {s['title']} (Target: ~{s['target_words']} words, ID: {s['section_id']})")
 
-        assert len(outline) == 6, f"Expected 6 IEEE sections, got {len(outline)}"
+        assert len(outline) == 6, f"Expected 6 research paper sections, got {len(outline)}"
         titles = [s["title"] for s in outline]
         assert "Title & Abstract" in titles[0]
         assert "I. Introduction" in titles[1]
@@ -236,7 +236,7 @@ def test_outline_planner():
 
         # Total word count verification (4 pages * 500 words = ~2000 words)
         total_words = sum(s["target_words"] for s in outline)
-        print(f"  Total IEEE allocated words: {total_words} (Target ~2000)")
+        print(f"  Total research paper allocated words: {total_words} (Target ~2000)")
         assert 1900 <= total_words <= 2100
 
         # Test Technical Report outline generation
@@ -259,7 +259,7 @@ def test_outline_planner():
         print(f"  Total Report allocated words: {rep_total_words} (Target ~3000)")
         assert 2850 <= rep_total_words <= 3150
 
-        print("[PASS] Outline planner successfully verified for both IEEE and Report formats.")
+        print("[PASS] Outline planner successfully verified for both Research Paper and Report formats.")
 
 
 async def test_section_drafter_and_stitcher():

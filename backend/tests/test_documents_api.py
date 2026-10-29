@@ -179,7 +179,7 @@ class TestDocumentsAPI(unittest.TestCase):
                 "doc_type": "ieee",
                 "format": "pdf",
                 "page_count": 2,
-                "title": "IEEE Test Benchmark",
+                "title": "Research Paper Test Benchmark",
             },
         )
         self.assertEqual(resp.status_code, 202)
@@ -230,7 +230,7 @@ class TestDocumentsAPI(unittest.TestCase):
                 "doc_type": "ieee",
                 "format": "tex",
                 "page_count": 2,
-                "title": "IEEE LaTeX Manuscript",
+                "title": "LaTeX Research Paper Manuscript",
             },
         )
         self.assertEqual(resp.status_code, 202)

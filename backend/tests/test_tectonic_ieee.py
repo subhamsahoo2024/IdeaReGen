@@ -2,7 +2,7 @@
 Automated Test for Phase 6: Dual Compilation & Export Engine
 Tests:
 1. Jinja2 template rendering with official IEEEtran template
-2. Tectonic local LaTeX compilation to 2-column IEEE PDF
+2. Tectonic local LaTeX compilation to 2-column research paper PDF
 3. Pandoc + python-docx compilation to styled 2-column Word document (.docx)
 4. Inspection of generated artifacts
 """

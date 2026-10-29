@@ -1,9 +1,9 @@
 """
-FastAPI Router for IEEE Research Paper Generator (Pipeline B).
+FastAPI Router for Research Paper Generator (Pipeline B).
 
 Provides endpoints for:
-1. POST /api/projects/{project_id}/ieee/plan: Proposes IEEE section outline & word budgeting.
-2. POST /api/projects/{project_id}/ieee/generate: Enqueues background IEEE paper synthesis.
+1. POST /api/projects/{project_id}/ieee/plan: Proposes research paper section outline & word budgeting.
+2. POST /api/projects/{project_id}/ieee/generate: Enqueues background research paper synthesis.
 3. GET  /api/projects/{project_id}/ieee/{doc_id}/progress: Real-time generation tracking.
 4. GET  /api/projects/{project_id}/ieee/{doc_id}/download: Streams completed deliverable (.pdf, .tex, .md, .bib).
 """
@@ -47,7 +47,7 @@ MIME_TYPES: Dict[str, str] = {
     "bib": "application/x-bibtex",
 }
 
-# Global in-memory IEEE generation progress tracker:
+# Global in-memory research paper generation progress tracker:
 # doc_id -> IEEEGenerationProgress dict
 _IEEE_PROGRESS: Dict[str, Dict[str, Any]] = {}
 
@@ -61,7 +61,7 @@ async def _background_ieee_worker(
     """
     Background task wrapper that executes run_ieee_pipeline and tracks progress.
     """
-    logger.info(f"Starting background IEEE paper pipeline for doc_id='{doc_id}', project='{config.project_id}'")
+    logger.info(f"Starting background research paper pipeline for doc_id='{doc_id}', project='{config.project_id}'")
 
     async def on_progress(payload: Dict[str, Any]):
         step = payload.get("step", "drafting")
@@ -99,7 +99,7 @@ async def _background_ieee_worker(
         proj_title = config.title or "paper"
         safe_title = sanitize_filename(proj_title.replace(" ", "_"))
 
-        tex_candidate = output_dir / f"{safe_title}_IEEE_paper.tex"
+        tex_candidate = output_dir / f"{safe_title}_research_paper.tex"
         bib_candidate = output_dir / "references.bib"
 
         _IEEE_PROGRESS[doc_id]["status"] = "ready"
@@ -110,10 +110,10 @@ async def _background_ieee_worker(
         if bib_candidate.exists():
             _IEEE_PROGRESS[doc_id]["bib_path"] = str(bib_candidate)
 
-        logger.info(f"Background IEEE pipeline completed successfully for doc_id='{doc_id}'")
+        logger.info(f"Background research paper pipeline completed successfully for doc_id='{doc_id}'")
 
     except Exception as exc:
-        logger.error(f"Background IEEE pipeline failed for doc_id='{doc_id}': {exc}", exc_info=True)
+        logger.error(f"Background research paper pipeline failed for doc_id='{doc_id}': {exc}", exc_info=True)
         _IEEE_PROGRESS[doc_id]["status"] = "failed"
         _IEEE_PROGRESS[doc_id]["error"] = str(exc)
 
@@ -123,7 +123,7 @@ async def _background_ieee_worker(
 @router.post(
     "/plan",
     response_model=IEEEPlanResponse,
-    summary="Propose IEEE Paper Section Plan & Word Counts",
+    summary="Propose Research Paper Section Plan & Word Counts",
 )
 async def get_ieee_plan(
     project_id: str,
@@ -131,7 +131,7 @@ async def get_ieee_plan(
     db: AsyncSession = Depends(get_db),
 ):
     """
-    Computes a standard IEEE section outline (Abstract, I-V) with word counts
+    Computes a standard research paper section outline (Abstract, I-V) with word counts
     scaled to the target page count (~800 words/page in 2-column format).
     """
     stmt = select(Project).where(Project.id == project_id)
@@ -144,7 +144,7 @@ async def get_ieee_plan(
 
     target_pages = payload.target_page_count if payload else 6
     custom_title = payload.title if payload and payload.title else project.title
-    author_name = payload.author_name if payload and payload.author_name else "Academic & Innovation Copilot Workbench Research Team"
+    author_name = payload.author_name if payload and payload.author_name else "IdeaReGen - Ideate, Research, Generate Team"
     affiliation = payload.author_affiliation if payload and payload.author_affiliation else "Autonomous Systems and AI Laboratory"
 
     config = IEEEConfiguration(
@@ -170,7 +170,7 @@ async def get_ieee_plan(
 @router.post(
     "/generate",
     status_code=status.HTTP_202_ACCEPTED,
-    summary="Enqueues IEEE Research Paper Generation",
+    summary="Enqueues Research Paper Generation",
 )
 async def generate_ieee_paper(
     project_id: str,
@@ -179,7 +179,7 @@ async def generate_ieee_paper(
     db: AsyncSession = Depends(get_db),
 ):
     """
-    Enqueues the complete sequential drafting, LaTeX stitching, and compilation pipeline for an IEEE paper.
+    Enqueues the complete sequential drafting, LaTeX stitching, and compilation pipeline for a research paper.
     Returns status 202 Accepted with the document tracking ID immediately.
     """
     stmt = select(Project).where(Project.id == project_id)
@@ -197,15 +197,15 @@ async def generate_ieee_paper(
 
     _, output_dir = ensure_project_storage(project_id)
     ext = (config.format or "pdf").lower()
-    dest_path = str(safe_resolve_path(output_dir, f"{safe_title}_IEEE_paper.{ext}"))
-    tex_path = str(safe_resolve_path(output_dir, f"{safe_title}_IEEE_paper.tex"))
+    dest_path = str(safe_resolve_path(output_dir, f"{safe_title}_research_paper.{ext}"))
+    tex_path = str(safe_resolve_path(output_dir, f"{safe_title}_research_paper.tex"))
     bib_path = str(safe_resolve_path(output_dir, "references.bib"))
 
     # Create initial GeneratedDocument record in SQLite with status='generating'
     new_doc = GeneratedDocument(
         id=doc_id,
         project_id=project_id,
-        title=f"{safe_title}_IEEE_paper",
+        title=f"{safe_title}_research_paper",
         doc_type="ieee",
         format=ext,
         page_count=config.target_page_count,
@@ -221,7 +221,7 @@ async def generate_ieee_paper(
         "project_id": project_id,
         "status": "planning",
         "progress_percent": 5,
-        "current_section": "Initializing IEEE Paper Generation Pipeline...",
+        "current_section": "Initializing Research Paper Generation Pipeline...",
         "completed_sections": [],
         "total_sections": len(config.custom_sections) if config.custom_sections else 6,
         "file_path": dest_path,
@@ -237,14 +237,14 @@ async def generate_ieee_paper(
         "doc_id": doc_id,
         "project_id": project_id,
         "status": "generating",
-        "message": f"IEEE research paper generation enqueued for '{proj_title}'.",
+        "message": f"Research paper generation enqueued for '{proj_title}'.",
     }
 
 
 @router.get(
     "/{doc_id}/progress",
     response_model=IEEEGenerationProgress,
-    summary="Get IEEE Paper Generation Progress",
+    summary="Get Research Paper Generation Progress",
 )
 async def get_ieee_progress(
     project_id: str,
@@ -280,7 +280,7 @@ async def get_ieee_progress(
     if not doc_rec:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"IEEE paper document with ID '{doc_id}' not found.",
+            detail=f"Research paper document with ID '{doc_id}' not found.",
         )
 
     doc_status = getattr(doc_rec, "status", "ready")
@@ -308,7 +308,7 @@ async def get_ieee_progress(
 
 @router.get(
     "/{doc_id}/download",
-    summary="Download Completed IEEE Paper Deliverable",
+    summary="Download Completed Research Paper Deliverable",
 )
 async def download_ieee_paper(
     project_id: str,
@@ -317,7 +317,7 @@ async def download_ieee_paper(
     db: AsyncSession = Depends(get_db),
 ):
     """
-    Streams the completed IEEE deliverable:
+    Streams the completed research paper deliverable:
     - Default: compiled deliverable (.pdf or requested format)
     - With ?fmt=tex: downloads LaTeX source (paper.tex)
     - With ?fmt=bib: downloads BibTeX bibliography (references.bib)
@@ -331,19 +331,19 @@ async def download_ieee_paper(
     if not doc_rec:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"IEEE paper document with ID '{doc_id}' not found in project '{project_id}'.",
+            detail=f"Research paper document with ID '{doc_id}' not found in project '{project_id}'.",
         )
 
     doc_status = getattr(doc_rec, "status", "ready")
     if doc_status == "generating":
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="IEEE paper is still being drafted. Please check progress endpoint.",
+            detail="Research paper is still being drafted. Please check progress endpoint.",
         )
     elif doc_status == "failed":
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="IEEE paper generation failed. Please regenerate.",
+            detail="Research paper generation failed. Please regenerate.",
         )
 
     file_path = Path(doc_rec.file_path)

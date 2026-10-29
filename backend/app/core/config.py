@@ -2,7 +2,7 @@ from pathlib import Path
 import os
 from dotenv import load_dotenv
 
-# Backend root: .../agentic-workbench/backend
+# Backend root: .../idearegen/backend
 BACKEND_DIR = Path(__file__).resolve().parent.parent.parent
 
 # Load local environment variables from backend/.env if present
@@ -11,7 +11,7 @@ load_dotenv(BACKEND_DIR / ".env")
 # Apply system-wide warning filters, HuggingFace config, and async patches
 import app.core.warnings_filter  # noqa: F401
 
-# Workspace projects root: .../agentic-workbench/workspace/projects
+# Workspace projects root: .../idearegen/workspace/projects
 # Ensures all file writes are strictly contained under this directory
 WORKSPACE_ROOT = (BACKEND_DIR.parent / "workspace").resolve()
 PROJECTS_DIR = (WORKSPACE_ROOT / "projects").resolve()

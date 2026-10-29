@@ -93,7 +93,7 @@ function normalizeGeneratedDocument(raw: any, projectId: string): GeneratedDocum
     previewContent:
       raw.previewContent ||
       raw.preview_content ||
-      `# ${raw.title}\n\n## Abstract\nSynthesized academic report compiled by Academic Copilot.\n\n## Methodology\nGenerated from analyzed project artifacts and consultation sessions.`,
+      `# ${raw.title}\n\n## Abstract\nSynthesized academic report compiled by IdeaReGen.\n\n## Methodology\nGenerated from analyzed project artifacts and consultation sessions.`,
   };
 }
 
@@ -162,7 +162,7 @@ function normalizeProject(raw: any): Project {
     description: raw.description || "",
     targetType,
     target_type: targetType,
-    tags: raw.tags && raw.tags.length > 0 ? raw.tags : targetType === "ieee" ? ["Research", "IEEE"] : ["Engineering", "Report"],
+    tags: raw.tags && raw.tags.length > 0 ? raw.tags : targetType === "ieee" ? ["Research", "Paper"] : ["Engineering", "Report"],
     createdAt,
     created_at: createdAt,
     lastActive,
@@ -252,7 +252,7 @@ const SEED_PROJECTS: Project[] = [
         id: "doc-1",
         projectId: "proj-1",
         project_id: "proj-1",
-        title: "IEEE_Drone_Swarm_Draft_v1",
+        title: "Drone_Swarm_Research_Paper_Draft_v1",
         docType: "ieee",
         doc_type: "ieee",
         format: "pdf",
@@ -620,7 +620,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           });
           const newProj = normalizeProject({
             ...raw,
-            tags: tags && tags.length > 0 ? tags : targetType === "ieee" ? ["Research", "IEEE"] : ["Engineering", "Report"],
+            tags: tags && tags.length > 0 ? tags : targetType === "ieee" ? ["Research", "Paper"] : ["Engineering", "Report"],
             artifacts: [],
             messages: [],
             documents: [],
@@ -643,7 +643,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         description: trimmedDesc,
         targetType,
         target_type: targetType,
-        tags: tags && tags.length > 0 ? tags : targetType === "ieee" ? ["Research", "IEEE"] : ["Engineering", "Report"],
+        tags: tags && tags.length > 0 ? tags : targetType === "ieee" ? ["Research", "Paper"] : ["Engineering", "Report"],
         createdAt: now,
         created_at: now,
         lastActive: now,
@@ -894,7 +894,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
       const responseTimer = setTimeout(async () => {
         const assistantText = `I've analyzed your input: **"${userText.slice(0, 75)}${userText.length > 75 ? "…" : ""}"**\n\nHere is how we can integrate this into your ${
-          activeProject.targetType === "ieee" ? "IEEE Research Paper" : "Project Report"
+          activeProject.targetType === "ieee" ? "Research Paper" : "Project Report"
         }:\n\n- **Artifact Context**: Cross-referenced with your uploaded documentation.\n- **Methodology Recommendation**: Formulate the problem statement and include mathematical definitions.\n- **Next Step**: Shall I generate an updated draft in the right pane?`;
 
         const assistantMsg: ChatMessage = {
@@ -963,7 +963,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
                   id: `doc-${Date.now()}`,
                   projectId: activeProject.id,
                   project_id: activeProject.id,
-                  title: config.title || `${config.docType === "ieee" ? "IEEE_Paper" : "Project_Report"}_v${Date.now().toString().slice(-3)}`,
+                  title: config.title || `${config.docType === "ieee" ? "Research_Paper" : "Project_Report"}_v${Date.now().toString().slice(-3)}`,
                   docType: config.docType,
                   doc_type: config.docType,
                   format: config.format,
@@ -973,7 +973,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
                   created_at: new Date().toISOString(),
                   downloadUrl: "#",
                   download_url: "#",
-                  previewContent: `# ${config.docType === "ieee" ? "IEEE Research Paper" : "Project Report"}\n\n## Abstract\nSynthesized research document generated locally.`,
+                  previewContent: `# ${config.docType === "ieee" ? "Research Paper" : "Project Report"}\n\n## Abstract\nSynthesized research document generated locally.`,
                 };
               }
             } else {
@@ -981,7 +981,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
                 id: `doc-${Date.now()}`,
                 projectId: activeProject.id,
                 project_id: activeProject.id,
-                title: config.title || `${config.docType === "ieee" ? "IEEE_Paper" : "Project_Report"}_v${Date.now().toString().slice(-3)}`,
+                title: config.title || `${config.docType === "ieee" ? "Research_Paper" : "Project_Report"}_v${Date.now().toString().slice(-3)}`,
                 docType: config.docType,
                 doc_type: config.docType,
                 format: config.format,
@@ -991,7 +991,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
                 created_at: new Date().toISOString(),
                 downloadUrl: "#",
                 download_url: "#",
-                previewContent: `# ${config.docType === "ieee" ? "IEEE Research Paper" : "Project Report"}\n\n## Abstract\nSynthesized research document generated locally.`,
+                previewContent: `# ${config.docType === "ieee" ? "Research Paper" : "Project Report"}\n\n## Abstract\nSynthesized research document generated locally.`,
               };
             }
 

@@ -1,5 +1,5 @@
 """
-Layout-Aware Document Parsing Engine for Academic & Innovation Copilot Workbench.
+Layout-Aware Document Parsing Engine for IdeaReGen - Ideate, Research, Generate.
 
 Extracts structured text, hierarchical headings, and Markdown-formatted tables from:
 - Academic PDFs (via PyMuPDF / fitz, with multi-column layout preservation and pypdf fallback)

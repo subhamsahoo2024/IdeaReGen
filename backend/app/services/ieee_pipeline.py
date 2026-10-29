@@ -1,10 +1,10 @@
 """
-Pipeline B: IEEE Research Paper Generator Facade.
+Pipeline B: Research Paper Generator Facade.
 
 Provides high-level programmatic entrypoints for:
 - get_ieee_section_plan: Section breakdown and word distribution.
 - harvest_ieee_context: 1,800-token clamped context with citations and diagrams.
-- run_ieee_pipeline: End-to-end IEEE research paper generation and compilation.
+- run_ieee_pipeline: End-to-end research paper generation and compilation.
 """
 
 from typing import Any, Callable, Dict, List, Optional, Union

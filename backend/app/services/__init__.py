@@ -1,5 +1,5 @@
 """
-Backend services module for Academic & Innovation Copilot Workbench.
+Backend services module for IdeaReGen - Ideate, Research, Generate.
 """
 
 from app.services.vector_store import (

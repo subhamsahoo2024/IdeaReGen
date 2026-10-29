@@ -1,5 +1,5 @@
 """
-Sequential Generator & LaTeX Stitcher for IEEE Research Papers (Pipeline B).
+Sequential Generator & LaTeX Stitcher for Research Papers (Pipeline B).
 
 Plans, context-harvests, sequentially drafts, and stitches two-column IEEEtran
 research papers with companion BibTeX bibliography, LaTeX source, Markdown deliverable,
@@ -44,8 +44,8 @@ logger = logging.getLogger(__name__)
 # ─── System Persona & Academic Directives ────────────────────────────────────
 
 IEEE_SYSTEM_PROMPT = (
-    "You are a Senior IEEE Fellow, Senior Member, and Academic Research Advisor authoring "
-    "a rigorous, publication-grade academic conference paper for IEEE transactions.\n\n"
+    "You are a Senior Academic Research Advisor and Peer Reviewer authoring "
+    "a rigorous, publication-grade academic conference research paper.\n\n"
     "CRITICAL DIRECTIVES:\n"
     "1. Enforce formal academic English with zero conversational or informal phrases.\n"
     "2. Maintain a strict third-person objective perspective ('The proposed architecture utilizes...', 'This system executes...'). "
@@ -87,7 +87,7 @@ def _build_ieee_section_prompt(
     affiliation: str,
     permitted_keys: List[str],
 ) -> str:
-    """Builds the drafting prompt for an individual IEEE section."""
+    """Builds the drafting prompt for an individual research paper section."""
     keys_formatted = ", ".join([f"\\cite{{{k}}}" for k in permitted_keys]) if permitted_keys else "No external papers cached (do not cite)"
     is_abstract = "abstract" in spec.section_id.lower()
 
@@ -150,7 +150,7 @@ def _generate_resilient_ieee_scaffold(
     permitted_keys: Optional[List[str]] = None,
 ) -> str:
     """
-    Generates rich, publication-grade IEEE research paper sections directly from
+    Generates rich, publication-grade research paper sections directly from
     canonical hardware specifications and literature when cloud LLM APIs are offline or rate-limited.
     Guarantees zero prompt leakage, zero math corruption, and strict third-person phrasing.
     """
@@ -301,7 +301,7 @@ def _generate_bibtex_file(project_id: str, output_path: Path) -> Path:
                 authors_str = " and ".join(authors_list) if authors_list else "Research Team"
                 clean_title = (row["title"] or "Academic Research Paper").replace("{", "").replace("}", "")
                 year = row["year"] or 2024
-                venue = row["venue"] or "IEEE Transactions on Autonomous Systems"
+                venue = row["venue"] or "Journal of Autonomous Systems"
 
                 bib_entry = (
                     f"@article{{{key},\n"
@@ -450,8 +450,8 @@ async def run_ieee_pipeline(
     doc_id: Optional[str] = None,
 ) -> str:
     """
-    Executes the end-to-end IEEE Research Paper Generation Pipeline:
-    1. Generates IEEE Section Plan (Abstract, I to V) scaled to target page count.
+    Executes the end-to-end Research Paper Generation Pipeline:
+    1. Generates Section Plan (Abstract, I to V) scaled to target page count.
     2. Sequentially drafts each section with 1,800-token harvested context and citations.
     3. Persists completed section drafts to temporary workspace storage.
     4. Stitches deliverable into IEEEtran paper.tex and companion paper.md.
@@ -462,7 +462,7 @@ async def run_ieee_pipeline(
     project_id = config.project_id
     target_format = (config.format or "pdf").lower().strip()
     proj_title = config.title or _get_project_title(project_id)
-    author_name = config.author_name or "Academic & Innovation Copilot Workbench Research Team"
+    author_name = config.author_name or "IdeaReGen - Ideate, Research, Generate Team"
     affiliation = config.author_affiliation or "Autonomous Systems and AI Laboratory"
     safe_title = sanitize_filename(proj_title.replace(" ", "_"))
 
@@ -484,11 +484,11 @@ async def run_ieee_pipeline(
                 else:
                     progress_callback(payload)
             except Exception as cb_exc:
-                logger.warning(f"Error in IEEE progress callback: {cb_exc}")
+                logger.warning(f"Error in research paper progress callback: {cb_exc}")
 
     try:
         # Step 1: Planning Phase
-        await report_progress("planning", "Generating IEEE Section Plan & Allocating Word Budgets", 5)
+        await report_progress("planning", "Generating Section Plan & Allocating Word Budgets", 5)
         section_specs = get_ieee_section_plan(config)
         total_sections = len(section_specs)
 
@@ -496,7 +496,7 @@ async def run_ieee_pipeline(
         permitted_keys = _get_permitted_citation_keys(project_id)
         logger.info(f"Retrieved {len(permitted_keys)} permitted citation keys for project '{project_id}': {permitted_keys}")
 
-        await report_progress("planning", f"Planned {total_sections} IEEE Sections", 10)
+        await report_progress("planning", f"Planned {total_sections} Research Paper Sections", 10)
 
         # Initialize primary and fallback LLMs
         primary_llm = None
@@ -518,7 +518,7 @@ async def run_ieee_pipeline(
             cur_pct = int(pct_start + (idx * pct_step))
             await report_progress("drafting", spec.title, cur_pct)
 
-            logger.info(f"Drafting IEEE Section {idx+1}/{total_sections}: '{spec.title}' (~{spec.target_words} words)...")
+            logger.info(f"Drafting Section {idx+1}/{total_sections}: '{spec.title}' (~{spec.target_words} words)...")
 
             # 2a. Harvest 1,800 token budgeted context
             section_context = harvest_ieee_context(
@@ -550,7 +550,7 @@ async def run_ieee_pipeline(
                     if isinstance(draft_content, list):
                         draft_content = "".join([str(p.get("text", p) if isinstance(p, dict) else p) for p in draft_content])
                 except Exception as p_exc:
-                    logger.warning(f"Primary LLM drafting failed for IEEE '{spec.section_id}': {p_exc}. Trying fallback...")
+                    logger.warning(f"Primary LLM drafting failed for '{spec.section_id}': {p_exc}. Trying fallback...")
                     if fallback_llm:
                         try:
                             resp = await fallback_llm.ainvoke(messages)
@@ -591,20 +591,20 @@ async def run_ieee_pipeline(
             spec.status = "completed"
 
         # Step 3: Stitching Phase
-        await report_progress("stitching", "Assembling IEEE Paper, BibTeX & LaTeX Sources", 88)
+        await report_progress("stitching", "Assembling Research Paper, BibTeX & LaTeX Sources", 88)
 
         # 3a. Generate companion references.bib
         bib_path = output_dir / "references.bib"
         _generate_bibtex_file(project_id, bib_path)
         bib_content = bib_path.read_text(encoding="utf-8") if bib_path.exists() else None
 
-        # 3b. Stitch complete IEEE companion Markdown
+        # 3b. Stitch complete companion Markdown
         md_lines: List[str] = [
             f"# {proj_title}",
             "",
             f"**Author:** {author_name}  ",
             f"**Affiliation:** {affiliation}  ",
-            "**Publication Target:** IEEE Conference / Transactions  ",
+            "**Publication Target:** Academic Conference / Journal  ",
             f"**Target Scope:** Two-Column Format ({config.target_page_count} Pages)  ",
             "",
             "---",
@@ -615,12 +615,12 @@ async def run_ieee_pipeline(
             md_lines.append("\n---\n")
 
         final_paper_md = sanitize_academic_text("\n".join(md_lines).strip(), is_abstract=False)
-        md_file_path = output_dir / f"{safe_title}_IEEE_paper.md"
+        md_file_path = output_dir / f"{safe_title}_research_paper.md"
         with open(md_file_path, "w", encoding="utf-8") as f:
             f.write(final_paper_md)
 
-        # 3c. Stitch complete IEEEtran paper.tex
-        tex_file_path = output_dir / f"{safe_title}_IEEE_paper.tex"
+        # 3c. Stitch complete paper.tex
+        tex_file_path = output_dir / f"{safe_title}_research_paper.tex"
         _stitch_ieee_latex(
             proj_title=proj_title,
             sections=completed_sections,
@@ -635,15 +635,15 @@ async def run_ieee_pipeline(
         dual_results = compile_dual_deliverables(
             content=final_paper_md,
             doc_type="ieee",
-            title=f"{proj_title} - IEEE Research Paper",
+            title=f"{proj_title} - Research Paper",
             output_dir=output_dir,
-            safe_title=f"{safe_title}_IEEE_paper",
+            safe_title=f"{safe_title}_research_paper",
             project_id=project_id,
             bib_content=bib_content,
         )
 
         final_deliverable_path, actual_pages = dual_results.get(
-            target_format, dual_results.get("pdf", (output_dir / f"{safe_title}_IEEE_paper.pdf", max(1, config.target_page_count)))
+            target_format, dual_results.get("pdf", (output_dir / f"{safe_title}_research_paper.pdf", max(1, config.target_page_count)))
         )
 
         # Step 5: Update Database Record
@@ -670,9 +670,9 @@ async def run_ieee_pipeline(
                 except Exception as sync_db_err:
                     logger.error(f"Fallback SQLite update also failed: {sync_db_err}")
 
-        await report_progress("ready", "IEEE Research Paper Generated Successfully", 100)
+        await report_progress("ready", "Research Paper Generated Successfully", 100)
         logger.info(
-            f"Successfully finalized IEEE Research Paper at: {final_deliverable_path} "
+            f"Successfully finalized Research Paper at: {final_deliverable_path} "
             f"({actual_pages} pages, {len(final_paper_md.split())} words)"
         )
 
@@ -680,7 +680,7 @@ async def run_ieee_pipeline(
 
     except Exception as exc:
         logger.error(f"Error in run_ieee_pipeline: {exc}", exc_info=True)
-        await report_progress("failed", "IEEE Paper Generation Failed", 100, err=str(exc))
+        await report_progress("failed", "Research Paper Generation Failed", 100, err=str(exc))
         if doc_id:
             try:
                 with sqlite3.connect(str(DB_PATH.resolve())) as conn:

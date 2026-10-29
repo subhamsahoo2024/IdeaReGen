@@ -2,7 +2,7 @@
 Section-by-Section Document Synthesis Engine.
 
 A specialized LangGraph workflow that orchestrates autonomous, section-by-section
-generation of publication-grade IEEE Academic Papers and Engineering Project Reports.
+generation of publication-grade Academic Research Papers and Engineering Project Reports.
 
 Workflow Topology:
        START
@@ -20,7 +20,7 @@ Workflow Topology:
 Features:
 1. SynthesisState: Tracks project metadata, sections outline, current section index,
    completed drafts, and final contiguous deliverable.
-2. Outline Planner Node: Dynamically generates IEEE or Report section outlines and
+2. Outline Planner Node: Dynamically generates Research Paper or Report section outlines and
    allocates word budgets based on target page count (~500 words/page).
 3. Section Drafter Node: Harvests token-budgeted section context (1,800 tokens),
    incorporates diagram vision analyses for Methodology and formal \\cite{...} citation
@@ -205,7 +205,7 @@ def outline_planner_node(state: SynthesisState) -> Dict[str, Any]:
     sections_outline: List[SectionOutlineItem] = []
 
     if doc_type == "ieee":
-        # Fixed IEEE 2-Column Academic Sections with weight distribution
+        # Fixed 2-Column Academic Research Paper Sections with weight distribution
         ieee_specs = [
             {
                 "section_id": "sec_abstract",
@@ -330,7 +330,7 @@ async def section_drafter_node(state: SynthesisState) -> Dict[str, Any]:
     Drafts an individual document section:
     - Pulls current section from sections_outline.
     - Calls context_aggregator.build_section_context using the section's context_query (token-budgeted to 1,800 tokens).
-    - If generating 'Related Work' for IEEE: Pulls all citation keys from SQLite and enforces
+    - If generating 'Related Work' for research paper: Pulls all citation keys from SQLite and enforces
       formal \\cite{citation_key} usage alongside a comparative novelty matrix.
     - If generating 'Methodology': Ingests vision analysis summaries from project diagrams.
     - Prompts the LLM to draft only this individual section in publication-ready Markdown/LaTeX.
@@ -394,7 +394,7 @@ async def section_drafter_node(state: SynthesisState) -> Dict[str, Any]:
                 f"- NEVER include citation tags, footnotes, or tables inside the Abstract."
             )
 
-    # IEEE Related Work: Add citation summary & Novelty Matrix
+    # Research Paper Related Work: Add citation summary & Novelty Matrix
     if is_related_work and literature_refs:
         cite_summary = "\n".join(
             [
@@ -546,9 +546,9 @@ def stitcher_node(state: SynthesisState) -> Dict[str, Any]:
         front_matter = [
             f"# {proj_title}",
             "",
-            "**Author:** Academic & Innovation Copilot Workbench Research Team  ",
+            "**Author:** IdeaReGen - Ideate, Research, Generate Team  ",
             "**Affiliation:** Autonomous AI Systems & Academic Engineering Laboratory  ",
-            "**Publication Venue:** IEEE Conference / Journal Submission Draft  ",
+            "**Publication Venue:** Academic Conference / Journal Submission Draft  ",
             "",
             "---",
             "",
@@ -560,7 +560,7 @@ def stitcher_node(state: SynthesisState) -> Dict[str, Any]:
             f"# {proj_title}",
             "",
             "**Document Type:** Technical & Engineering Project Report  ",
-            "**Prepared by:** Academic & Innovation Copilot Workbench  ",
+            "**Prepared by:** IdeaReGen - Ideate, Research, Generate  ",
             "**Status:** Verified Publication Deliverable  ",
             "",
             "---",
@@ -604,7 +604,7 @@ def stitcher_node(state: SynthesisState) -> Dict[str, Any]:
 
         document_parts.append("\n".join(ref_lines))
 
-    # Deterministic references.bib generation for IEEE format
+    # Deterministic references.bib generation for research paper format
     if doc_type == "ieee":
         try:
             _, output_dir = ensure_project_storage(project_id)

@@ -10,7 +10,7 @@ import asyncio
 import logging
 import os
 import time
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
 import httpx
 import requests
@@ -65,48 +65,67 @@ def _resolve_local_text_model(model_name: Optional[str] = None) -> str:
     return env_model or "qwen2.5:3b"
 
 
-# ─── Strict Sequential RAM Management Controller (16GB Optimization) ───────────
+# ─── Strict Sequential RAM & Hot Context Management (16GB Optimization) ────────
+
+def _is_same_model(name_a: Optional[str], name_b: Optional[str]) -> bool:
+    """Checks whether two model names refer to the same underlying model, ignoring tags like :latest."""
+    if not name_a or not name_b:
+        return False
+    a = name_a.strip().lower()
+    b = name_b.strip().lower()
+    if a == b:
+        return True
+    a_base = a[:-7] if a.endswith(":latest") else a
+    b_base = b[:-7] if b.endswith(":latest") else b
+    if a_base == b_base:
+        return True
+    return a.startswith(f"{b}:") or b.startswith(f"{a}:")
+
 
 async def unload_ollama_models(except_model: Optional[str] = None) -> List[str]:
     """
     Unloads active models from Ollama to ensure strict sequential RAM execution on 16GB systems.
     Sends raw POST requests to http://localhost:11434/api/generate with {"keep_alive": 0}.
-    Enforces a 1.5s asynchronous pause to allow the OS to physically reclaim swapped/allocated pages.
+    Enforces a 1.5s asynchronous pause ONLY when competing models were actively evicted,
+    allowing the OS to physically reclaim pages without penalizing warm hot-context calls.
     """
     base_url = (os.getenv("OLLAMA_BASE_URL") or OLLAMA_BASE_URL or "http://localhost:11434").rstrip("/")
     unloaded: List[str] = []
     targets: set[str] = set()
+    ps_succeeded = False
 
     # 1. Discover currently loaded models in Ollama VRAM/RAM via /api/ps
     try:
         async with httpx.AsyncClient(timeout=4.0) as client:
             resp = await client.get(f"{base_url}/api/ps")
             if resp.status_code == 200:
+                ps_succeeded = True
                 data = resp.json()
                 for item in data.get("models", []):
                     name = item.get("name") or item.get("model")
                     if name:
                         targets.add(name)
     except Exception as exc:
-        logger.debug(f"Could not reach Ollama /api/ps ({exc}); falling back to known model tags.")
+        logger.debug(f"Could not reach Ollama /api/ps ({exc}); checking fallback candidates.")
 
-    # 2. Add standard known model candidates
-    known_candidates = [
-        LOCAL_TEXT_MODEL,
-        LOCAL_VISION_MODEL,
-        OLLAMA_VISION_MODEL,
-        "qwen2.5:3b",
-        "phi3:mini",
-        "moondream",
-        "moondream2",
-    ]
-    for m in known_candidates:
-        if m:
-            targets.add(m)
+    # 2. Only if /api/ps was unreachable/failed, fall back to known model candidates
+    if not ps_succeeded:
+        known_candidates = [
+            LOCAL_TEXT_MODEL,
+            LOCAL_VISION_MODEL,
+            OLLAMA_VISION_MODEL,
+            "qwen2.5:3b",
+            "phi3:mini",
+            "moondream",
+            "moondream2",
+        ]
+        for m in known_candidates:
+            if m:
+                targets.add(m)
 
     # 3. Filter out except_model if specified
     if except_model:
-        targets = {m for m in targets if m != except_model and not m.startswith(f"{except_model}:")}
+        targets = {m for m in targets if not _is_same_model(m, except_model)}
 
     if not targets:
         return []
@@ -125,25 +144,29 @@ async def unload_ollama_models(except_model: Optional[str] = None) -> List[str]:
             except Exception as exc:
                 logger.debug(f"RAM controller: failed to evict '{model_name}': {exc}")
 
-    # 5. OS Memory Reclamation Delay (1.5s)
-    logger.info(
-        f"Ollama RAM controller: paused 1.5s for OS memory flush. Models evicted: {unloaded or list(targets)}"
-    )
-    await asyncio.sleep(1.5)
+    # 5. OS Memory Reclamation Delay (1.5s) only when models were actively evicted
+    if unloaded:
+        logger.info(
+            f"Ollama RAM controller: paused 1.5s for OS memory flush. Models evicted: {unloaded}"
+        )
+        await asyncio.sleep(1.5)
     return unloaded
 
 
 def sync_unload_ollama_models(except_model: Optional[str] = None) -> List[str]:
     """
     Synchronous version of unload_ollama_models for synchronous call sites.
+    Only pauses for 1.5s if competing models were actively evicted.
     """
     base_url = (os.getenv("OLLAMA_BASE_URL") or OLLAMA_BASE_URL or "http://localhost:11434").rstrip("/")
     targets: set[str] = set()
     unloaded: List[str] = []
+    ps_succeeded = False
 
     try:
         resp = requests.get(f"{base_url}/api/ps", timeout=3.0)
         if resp.status_code == 200:
+            ps_succeeded = True
             for item in resp.json().get("models", []):
                 name = item.get("name") or item.get("model")
                 if name:
@@ -151,21 +174,25 @@ def sync_unload_ollama_models(except_model: Optional[str] = None) -> List[str]:
     except Exception:
         pass
 
-    known_candidates = [
-        LOCAL_TEXT_MODEL,
-        LOCAL_VISION_MODEL,
-        OLLAMA_VISION_MODEL,
-        "qwen2.5:3b",
-        "phi3:mini",
-        "moondream",
-        "moondream2",
-    ]
-    for m in known_candidates:
-        if m:
-            targets.add(m)
+    if not ps_succeeded:
+        known_candidates = [
+            LOCAL_TEXT_MODEL,
+            LOCAL_VISION_MODEL,
+            OLLAMA_VISION_MODEL,
+            "qwen2.5:3b",
+            "phi3:mini",
+            "moondream",
+            "moondream2",
+        ]
+        for m in known_candidates:
+            if m:
+                targets.add(m)
 
     if except_model:
-        targets = {m for m in targets if m != except_model and not m.startswith(f"{except_model}:")}
+        targets = {m for m in targets if not _is_same_model(m, except_model)}
+
+    if not targets:
+        return []
 
     for model_name in targets:
         try:
@@ -179,7 +206,8 @@ def sync_unload_ollama_models(except_model: Optional[str] = None) -> List[str]:
         except Exception:
             pass
 
-    time.sleep(1.5)
+    if unloaded:
+        time.sleep(1.5)
     return unloaded
 
 
@@ -187,18 +215,22 @@ def get_local_llm(
     streaming: bool = True,
     temperature: float = 0.5,
     model_name: Optional[str] = None,
+    keep_alive: Optional[Union[str, int]] = None,
 ) -> BaseChatModel:
     """
     Returns an instantiated LangChain ChatOllama client configured for local Ollama execution.
-    Applies strict sequential RAM management:
+    Applies optimized memory strategy:
       - Unloads competing models (especially vision models like moondream) before loading
-      - keep_alive=0 to drop weights immediately after generation
+      - Maintains hot context via keep_alive (default OLLAMA_KEEP_ALIVE, e.g. "60s" or "5m")
+        during sequential chapter/section drafting to preserve the KV cache and avoid disk thrashing
+      - Targeted eviction (keep_alive=0) is performed when switching modalities or when doc generation concludes
       - num_ctx capped to 2048 to prevent memory bloat
       - num_thread capped to 4 to prevent CPU throttling
     """
     clamped_temp = max(0.1, min(0.7, float(temperature)))
     resolved_model = _resolve_local_text_model(model_name)
     base_url = (os.getenv("OLLAMA_BASE_URL") or OLLAMA_BASE_URL or "http://localhost:11434").rstrip("/")
+    active_keep_alive = keep_alive if keep_alive is not None else OLLAMA_KEEP_ALIVE
 
     # Evict competing vision models before instantiating text model
     try:
@@ -211,14 +243,14 @@ def get_local_llm(
 
         logger.info(
             f"Initializing local ChatOllama model: '{resolved_model}' at {base_url} "
-            f"(num_ctx={OLLAMA_NUM_CTX}, num_thread={OLLAMA_NUM_THREAD}, keep_alive=0, streaming={streaming})"
+            f"(num_ctx={OLLAMA_NUM_CTX}, num_thread={OLLAMA_NUM_THREAD}, keep_alive={active_keep_alive}, streaming={streaming})"
         )
         return ChatOllama(
             base_url=base_url,
             model=resolved_model,
             temperature=clamped_temp,
             streaming=streaming,
-            keep_alive=0,
+            keep_alive=active_keep_alive,
             num_ctx=OLLAMA_NUM_CTX,
             num_thread=OLLAMA_NUM_THREAD,
         )
@@ -269,6 +301,7 @@ def get_llm(
     temperature: float = 0.5,
     provider: Optional[str] = None,
     model_name: Optional[str] = None,
+    keep_alive: Optional[Union[str, int]] = None,
 ) -> BaseChatModel:
     """
     Returns an instantiated LangChain chat model.
@@ -282,6 +315,7 @@ def get_llm(
             streaming=streaming,
             temperature=temperature,
             model_name=model_name,
+            keep_alive=keep_alive,
         )
 
     clamped_temp = max(0.4, min(0.6, float(temperature)))
@@ -363,6 +397,7 @@ def get_llm(
 def get_fallback_llm(
     streaming: bool = True,
     temperature: float = 0.5,
+    keep_alive: Optional[Union[str, int]] = None,
 ) -> Optional[BaseChatModel]:
     """
     Returns an alternative LLM provider model if available for fallback.
@@ -385,6 +420,7 @@ def get_fallback_llm(
             streaming=streaming,
             temperature=temperature,
             provider=fallback_prov,
+            keep_alive=keep_alive,
         )
     except Exception as exc:
         logger.warning(f"Could not initialize fallback LLM ({fallback_prov}): {exc}")

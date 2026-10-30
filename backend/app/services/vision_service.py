@@ -70,7 +70,7 @@ async def _analyze_diagram_local(
         "prompt": OFFLINE_DIAGRAM_PROMPT,
         "images": [encoded_image],
         "stream": False,
-        "keep_alive": OLLAMA_KEEP_ALIVE,
+        "keep_alive": 0,
         "options": {
             "num_thread": OLLAMA_NUM_THREAD,
         },

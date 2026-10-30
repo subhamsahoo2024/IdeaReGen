@@ -40,8 +40,8 @@ from typing import Any, AsyncGenerator, Dict, List, Literal, Optional, TypedDict
 from langchain_core.messages import HumanMessage, SystemMessage
 from langgraph.graph import END, START, StateGraph
 
-from app.agents.model_provider import get_fallback_llm, get_llm
-from app.core.config import DB_PATH
+from app.agents.model_provider import get_fallback_llm, get_llm, unload_ollama_models
+from app.core.config import DB_PATH, OLLAMA_KEEP_ALIVE
 from app.core.project_spec import CANONICAL_SYSTEM_SPEC, format_canonical_spec_prompt
 from app.core.storage import ensure_project_storage
 from app.services.content_sanitizer import sanitize_academic_text
@@ -470,14 +470,14 @@ async def section_drafter_node(state: SynthesisState) -> Dict[str, Any]:
     # 4. Invoke LLM with automatic fallback resilience
     draft_content = ""
     try:
-        primary_llm = get_llm(streaming=False, temperature=0.4)
+        primary_llm = get_llm(streaming=False, temperature=0.4, keep_alive=OLLAMA_KEEP_ALIVE)
         resp = await primary_llm.ainvoke(messages)
         draft_content = resp.content if hasattr(resp, "content") else str(resp)
         if isinstance(draft_content, list):
             draft_content = "".join([str(p.get("text", p) if isinstance(p, dict) else p) for p in draft_content])
     except Exception as exc:
         logger.warning(f"Primary LLM failed during section drafting of '{sec_title}' ({exc}). Trying fallback...")
-        fallback_llm = get_fallback_llm(streaming=False, temperature=0.4)
+        fallback_llm = get_fallback_llm(streaming=False, temperature=0.4, keep_alive=OLLAMA_KEEP_ALIVE)
         if fallback_llm:
             try:
                 resp = await fallback_llm.ainvoke(messages)

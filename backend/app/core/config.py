@@ -1,5 +1,6 @@
 from pathlib import Path
 import os
+from typing import Union
 from dotenv import load_dotenv
 
 # Backend root: .../idearegen/backend
@@ -37,7 +38,11 @@ LOCAL_TEXT_MODEL = os.getenv("LOCAL_TEXT_MODEL", os.getenv("OLLAMA_CHAT_MODEL", 
 LOCAL_VISION_MODEL = os.getenv("LOCAL_VISION_MODEL", OLLAMA_VISION_MODEL)
 OLLAMA_NUM_CTX = int(os.getenv("OLLAMA_NUM_CTX", "2048"))
 OLLAMA_NUM_THREAD = int(os.getenv("OLLAMA_NUM_THREAD", "4"))
-OLLAMA_KEEP_ALIVE = int(os.getenv("OLLAMA_KEEP_ALIVE", "0"))
+_raw_keep_alive = os.getenv("OLLAMA_KEEP_ALIVE", "60s").strip()
+try:
+    OLLAMA_KEEP_ALIVE: Union[str, int] = int(_raw_keep_alive)
+except ValueError:
+    OLLAMA_KEEP_ALIVE: Union[str, int] = _raw_keep_alive
 VISION_TIMEOUT_SECONDS = float(os.getenv("VISION_TIMEOUT_SECONDS", "75.0"))
 
 # Academic & Literature Search Configurations

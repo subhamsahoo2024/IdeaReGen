@@ -16,7 +16,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BACKEND_DIR))
 
-from app.core.config import LLM_BACKEND, LOCAL_TEXT_MODEL, OLLAMA_NUM_CTX, OLLAMA_NUM_THREAD
+from app.core.config import LLM_BACKEND, LOCAL_TEXT_MODEL, OLLAMA_KEEP_ALIVE, OLLAMA_NUM_CTX, OLLAMA_NUM_THREAD
 from app.agents.model_provider import (
     determine_primary_and_fallback_providers,
     get_llm,
@@ -62,7 +62,7 @@ class TestModelProvider(unittest.TestCase):
             from langchain_ollama import ChatOllama
             self.assertIsInstance(llm, ChatOllama)
             self.assertEqual(llm.model, LOCAL_TEXT_MODEL)
-            self.assertEqual(llm.keep_alive, 0)
+            self.assertEqual(llm.keep_alive, OLLAMA_KEEP_ALIVE)
         else:
             from langchain_core.language_models.chat_models import BaseChatModel
             self.assertIsInstance(llm, BaseChatModel)
@@ -103,6 +103,28 @@ class TestModelProvider(unittest.TestCase):
 
         asyncio.run(run_test())
 
+    @patch("httpx.AsyncClient")
+    def test_warm_context_skips_eviction_and_pause(self, mock_client_cls):
+        """Verifies that if the target model is already loaded and no competing models exist, eviction is skipped."""
+        async def run_test():
+            mock_client = AsyncMock()
+            mock_client_cls.return_value.__aenter__.return_value = mock_client
+
+            mock_ps_resp = MagicMock()
+            mock_ps_resp.status_code = 200
+            mock_ps_resp.json.return_value = {
+                "models": [{"name": "qwen2.5:3b:latest", "model": "qwen2.5:3b:latest"}]
+            }
+            mock_client.get.return_value = mock_ps_resp
+
+            with patch("asyncio.sleep", new_callable=AsyncMock) as mock_sleep:
+                unloaded = await unload_ollama_models(except_model="qwen2.5:3b")
+                self.assertEqual(unloaded, [])
+                mock_client.post.assert_not_called()
+                mock_sleep.assert_not_awaited()
+
+        asyncio.run(run_test())
+
     @patch("app.agents.model_provider.sync_unload_ollama_models")
     def test_get_local_llm_configuration(self, mock_sync_unload):
         """Verifies get_local_llm instantiates ChatOllama with bounded RAM/CPU parameters."""
@@ -125,9 +147,18 @@ class TestModelProvider(unittest.TestCase):
             mock_chat_ollama.assert_called_once()
             _, kwargs = mock_chat_ollama.call_args
             self.assertEqual(kwargs.get("model"), "qwen2.5:3b")
-            self.assertEqual(kwargs.get("keep_alive"), 0)
+            self.assertEqual(kwargs.get("keep_alive"), OLLAMA_KEEP_ALIVE)
             self.assertEqual(kwargs.get("num_ctx"), 2048)
             self.assertEqual(kwargs.get("num_thread"), 4)
+
+            # Also verify passing explicit keep_alive
+            get_local_llm(streaming=False, keep_alive="60s")
+            _, kwargs60 = mock_chat_ollama.call_args
+            self.assertEqual(kwargs60.get("keep_alive"), "60s")
+
+            get_local_llm(streaming=False, keep_alive=0)
+            _, kwargs0 = mock_chat_ollama.call_args
+            self.assertEqual(kwargs0.get("keep_alive"), 0)
 
 
 if __name__ == "__main__":

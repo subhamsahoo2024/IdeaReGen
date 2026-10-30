@@ -23,8 +23,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session
 
-from app.agents.model_provider import get_fallback_llm, get_llm
-from app.core.config import DB_PATH
+from app.agents.model_provider import get_fallback_llm, get_llm, unload_ollama_models
+from app.core.config import DB_PATH, OLLAMA_KEEP_ALIVE
 from app.core.project_spec import CANONICAL_SYSTEM_SPEC, format_canonical_spec_prompt
 from app.core.storage import (
     ensure_project_storage,
@@ -502,8 +502,8 @@ async def run_ieee_pipeline(
         primary_llm = None
         fallback_llm = None
         try:
-            primary_llm = get_llm(streaming=False, temperature=0.3)
-            fallback_llm = get_fallback_llm(streaming=False, temperature=0.3)
+            primary_llm = get_llm(streaming=False, temperature=0.3, keep_alive=OLLAMA_KEEP_ALIVE)
+            fallback_llm = get_fallback_llm(streaming=False, temperature=0.3, keep_alive=OLLAMA_KEEP_ALIVE)
         except Exception as llm_init_err:
             logger.warning(f"LLM initialization notice: {llm_init_err}. Will use resilient scaffolding if needed.")
 
@@ -693,3 +693,8 @@ async def run_ieee_pipeline(
             except Exception:
                 pass
         raise
+    finally:
+        try:
+            await unload_ollama_models()
+        except Exception as evict_err:
+            logger.debug(f"IEEE pipeline post-completion model eviction note: {evict_err}")

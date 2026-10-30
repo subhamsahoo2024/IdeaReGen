@@ -28,6 +28,7 @@ from app.core.storage import (
     safe_resolve_path,
     sanitize_filename,
 )
+from app.agents.model_provider import unload_ollama_models
 from app.agents.synthesis_graph import run_document_synthesis
 from app.export.compiler import compile_document, compile_dual_deliverables
 
@@ -127,6 +128,10 @@ async def stop_document_generation(project_id: str, doc_id: str) -> Optional[str
 
     _DOCUMENT_TASKS.pop(doc_id, None)
     _DOCUMENT_CANCEL_REQUESTS.pop(doc_id, None)
+    try:
+        await unload_ollama_models()
+    except Exception as evict_err:
+        logger.debug(f"Targeted eviction after document stop: {evict_err}")
     return doc_title
 
 
@@ -297,6 +302,11 @@ async def run_document_generation_worker(
     finally:
         _DOCUMENT_TASKS.pop(doc_id, None)
         _DOCUMENT_CANCEL_REQUESTS.pop(doc_id, None)
+        # Targeted eviction: release model weights when the compilation job completes or exits
+        try:
+            await unload_ollama_models()
+        except Exception as evict_err:
+            logger.debug(f"Targeted eviction after document generation worker: {evict_err}")
 
 
 @router.get(

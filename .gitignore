@@ -46,9 +46,11 @@ src-tauri/gen/schemas/
 
 # Local vector storage and SQLite databases
 backend/chroma_db/
-backend/workbench.db
-backend/data/*.db
+backend/workbench.db*
+backend/data/*.db*
 *.db
+*.db-shm
+*.db-wal
 *.sqlite
 *.sqlite3
 

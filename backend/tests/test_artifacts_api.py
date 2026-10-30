@@ -98,10 +98,14 @@ class TestArtifactsAPI(unittest.TestCase):
         self.assertEqual(file_resp.status_code, 200)
         self.assertIn("Abstract:", file_resp.text)
 
+    @patch("app.api.artifacts.analyze_diagram")
     @patch("app.api.artifacts.analyze_project_diagram")
-    def test_upload_image_and_vision_indexing(self, mock_vision):
+    def test_upload_image_and_vision_indexing(self, mock_legacy_vision, mock_analyze_diagram):
         """Test uploading an image, vision analysis background task, and ChromaDB diagram chunks."""
-        mock_vision.return_value = {
+        mock_analyze_diagram.return_value = (
+            "Technical architecture showing distributed microservices with ChromaDB and Ollama."
+        )
+        mock_legacy_vision.return_value = {
             "summary": "Technical architecture showing distributed microservices with ChromaDB and Ollama.",
             "diagram_type": "Distributed Systems Architecture",
             "key_entities": ["Microservices", "ChromaDB", "Ollama"],

@@ -1,5 +1,5 @@
 """
-Automated Test for Phase 6: Dual Compilation & Export Engine
+Automated Test for Phase 6: Dual Compilation & Export Engine (IEEE Research Paper)
 Tests:
 1. Jinja2 template rendering with official IEEEtran template
 2. Tectonic local LaTeX compilation to 2-column research paper PDF
@@ -7,14 +7,17 @@ Tests:
 4. Inspection of generated artifacts
 """
 
+import os
 import sys
+import unittest
 from pathlib import Path
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(BACKEND_DIR))
+if str(BACKEND_DIR) not in sys.path:
+    sys.path.insert(0, str(BACKEND_DIR))
 
-from app.core.binaries import get_compiler_diagnostics, get_pandoc_path, get_tectonic_path
-from app.export.compiler import compile_document, compile_dual_deliverables, compile_tex_with_tectonic
+from app.core.binaries import get_compiler_diagnostics
+from app.export.compiler import compile_dual_deliverables
 
 SAMPLE_IEEE_MD = r"""# Autonomous Perimeter Surveillance and Dynamic Mesh Drone Network
 
@@ -53,66 +56,53 @@ The proposed autonomous perimeter monitoring network demonstrates persistent sen
 """
 
 
-def main():
-    print("=== Phase 6 Compilation & Export Engine Test ===")
-    diag = get_compiler_diagnostics()
-    print(f"Compiler Diagnostics: {diag}")
+class TestTectonicIEEE(unittest.TestCase):
+    """Test suite for IEEE paper dual PDF/DOCX compilation."""
 
-    out_dir = BACKEND_DIR / "tests" / "test_output" / "phase6_verify"
-    out_dir.mkdir(parents=True, exist_ok=True)
-    safe_title = "ieee_autonomous_surveillance"
+    def test_ieee_dual_compilation(self):
+        out_dir = BACKEND_DIR / "tests" / "test_output" / "phase6_verify"
+        out_dir.mkdir(parents=True, exist_ok=True)
+        safe_title = "ieee_autonomous_surveillance"
 
-    print("\n1. Running compile_dual_deliverables...")
-    results = compile_dual_deliverables(
-        content=SAMPLE_IEEE_MD,
-        doc_type="ieee",
-        title="Autonomous Perimeter Surveillance and Dynamic Mesh Drone Network",
-        output_dir=out_dir,
-        safe_title=safe_title,
-    )
+        results = compile_dual_deliverables(
+            content=SAMPLE_IEEE_MD,
+            doc_type="ieee",
+            title="Autonomous Perimeter Surveillance and Dynamic Mesh Drone Network",
+            output_dir=out_dir,
+            safe_title=safe_title,
+        )
 
-    print("Generated files:")
-    for fmt, (path, pages) in results.items():
-        size = path.stat().st_size if path.exists() else 0
-        print(f"  [{fmt.upper()}] {path.name} ({pages} pages, {size:,} bytes, exists={path.exists()})")
+        # 1. Verify PDF
+        pdf_path = results.get("pdf", (None, 0))[0]
+        self.assertIsNotNone(pdf_path)
+        self.assertTrue(pdf_path.exists())
+        self.assertGreater(pdf_path.stat().st_size, 1000)
 
-    # Verify PDF
-    pdf_path = results.get("pdf", (None, 0))[0]
-    assert pdf_path and pdf_path.exists(), "PDF deliverable was not created!"
-    assert pdf_path.stat().st_size > 1000, "PDF file is suspiciously small or empty!"
+        import fitz
+        doc = fitz.open(str(pdf_path))
+        self.assertGreaterEqual(len(doc), 1)
+        text_p1 = doc[0].get_text()
+        self.assertIn("Autonomous Perimeter Surveillance", text_p1)
+        self.assertIn("Index Terms", text_p1)
+        self.assertTrue("Benchmark Results" in text_p1 or "Introduction" in text_p1)
+        doc.close()
 
-    # Verify with PyMuPDF
-    import fitz
-    doc = fitz.open(str(pdf_path))
-    print(f"\n2. Verifying PDF layout ({len(doc)} pages)...")
-    text_p1 = doc[0].get_text()
-    assert "Autonomous Perimeter Surveillance" in text_p1, "Title missing from PDF!"
-    assert "Index Terms" in text_p1, "Index Terms missing from PDF!"
-    assert "Benchmark Results" in text_p1 or "Introduction" in text_p1, "Sections missing from PDF!"
-    print(f"  [PASS] PDF validated: {len(doc)} pages, contains title, abstract, and sections.")
-    doc.close()
+        # 2. Verify DOCX
+        docx_path = results.get("docx", (None, 0))[0]
+        self.assertIsNotNone(docx_path)
+        self.assertTrue(docx_path.exists())
+        self.assertGreater(docx_path.stat().st_size, 5000)
 
-    # Verify DOCX
-    docx_path = results.get("docx", (None, 0))[0]
-    assert docx_path and docx_path.exists(), "DOCX deliverable was not created!"
-    assert docx_path.stat().st_size > 5000, "DOCX file is suspiciously small or empty!"
+        from docx import Document
+        word_doc = Document(str(docx_path))
+        self.assertGreater(len(word_doc.paragraphs), 5)
+        self.assertGreaterEqual(len(word_doc.tables), 1)
 
-    # Check Word Document with python-docx
-    from docx import Document
-    word_doc = Document(str(docx_path))
-    print(f"\n3. Verifying Word DOCX ({len(word_doc.paragraphs)} paragraphs, {len(word_doc.tables)} tables)...")
-    assert len(word_doc.paragraphs) > 5, "Word document lacks expected paragraphs!"
-    assert len(word_doc.tables) >= 1, "Word document lacks expected tables!"
-
-    # Check 2-column layout in Word document
-    sec = word_doc.sections[0]
-    cols = sec._sectPr.xpath('./w:cols')
-    has_2_cols = cols and cols[0].get("{http://schemas.openxmlformats.org/wordprocessingml/2006/main}num") == "2"
-    print(f"  [PASS] Word document validated: {len(word_doc.paragraphs)} paragraphs, {len(word_doc.tables)} table(s), 2-col={has_2_cols}.")
-
-    print("\n[SUCCESS] All Phase 6 Compilation Tests Passed Cleanly!")
+        sec = word_doc.sections[0]
+        cols = sec._sectPr.xpath('./w:cols')
+        has_2_cols = cols and cols[0].get("{http://schemas.openxmlformats.org/wordprocessingml/2006/main}num") == "2"
+        self.assertTrue(has_2_cols)
 
 
 if __name__ == "__main__":
-    main()
-
+    unittest.main()

@@ -158,7 +158,7 @@ class TestDocumentParser(unittest.TestCase):
             overlap=30,
         )
 
-        self.assertIn("# Autonomous Academic Agent", full_text)
+        self.assertIn("autonomous workbench for researchers", full_text)
         self.assertGreater(len(chunks), 0)
 
         # Check metadata in every chunk

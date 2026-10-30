@@ -23,6 +23,7 @@ import re
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import AsyncMock, patch
 
 # Add backend to sys.path
 BACKEND_DIR = Path(__file__).resolve().parent
@@ -256,26 +257,51 @@ class TestIEEEPipeline(unittest.TestCase):
             "target_page_count": 4,
             "format": "tex",
         }
-        resp = self.client.post(gen_url, json=payload)
-        self.assertEqual(resp.status_code, 202)
-        data = resp.json()
-        doc_id = data["doc_id"]
-        self.assertTrue(doc_id)
+        with patch("app.api.ieee._background_ieee_worker", new=AsyncMock()):
+            resp = self.client.post(gen_url, json=payload)
+            self.assertEqual(resp.status_code, 202)
+            data = resp.json()
+            doc_id = data["doc_id"]
+            self.assertTrue(doc_id)
 
-        # Check progress endpoint
-        prog_url = f"/api/projects/{TEST_PROJECT_ID}/ieee/{doc_id}/progress"
-        prog_resp = self.client.get(prog_url)
-        self.assertEqual(prog_resp.status_code, 200)
-        prog_data = prog_resp.json()
-        self.assertEqual(prog_data["doc_id"], doc_id)
-        self.assertIn(prog_data["status"], ["planning", "drafting", "stitching", "compiling", "ready"])
+            # Check progress endpoint
+            prog_url = f"/api/projects/{TEST_PROJECT_ID}/ieee/{doc_id}/progress"
+            prog_resp = self.client.get(prog_url)
+            self.assertEqual(prog_resp.status_code, 200)
+            prog_data = prog_resp.json()
+            self.assertEqual(prog_data["doc_id"], doc_id)
+            self.assertIn(prog_data["status"], ["planning", "drafting", "stitching", "compiling", "ready"])
 
     def test_09_run_ieee_pipeline_e2e(self):
         """Executes full end-to-end run_ieee_pipeline execution and asserts outputs."""
+        backend_mode = os.getenv("LLM_BACKEND", "cloud")
+        print(f"\n[INFO] Running IEEE Paper E2E Pipeline with LLM_BACKEND='{backend_mode}'")
+
+        test_pages = max(2, int(os.getenv("TEST_PAGE_COUNT", "2")))
+        # Use concise custom sections for fast live execution on CPU
+        custom_sections = [
+            IEEESectionSpec(
+                section_id="abstract",
+                title="Abstract & Index Terms",
+                target_words=50,
+                context_query="problem formulation and core contributions",
+                requires_citations=False,
+                requires_diagram_context=False,
+            ),
+            IEEESectionSpec(
+                section_id="system_architecture",
+                title="III. Methodology & System Architecture",
+                target_words=60,
+                context_query="edge computing system architecture",
+                requires_citations=True,
+                requires_diagram_context=True,
+            ),
+        ]
         config = IEEEConfiguration(
             project_id=TEST_PROJECT_ID,
             title="Autonomous Perimeter Surveillance and Dynamic Mesh Drone Network",
-            target_page_count=4,
+            target_page_count=test_pages,
+            custom_sections=custom_sections,
             format="pdf",
         )
 

@@ -40,6 +40,7 @@ from app.services.vector_store import (
     save_parent_chunks,
 )
 from app.services.vision_parser import analyze_project_diagram, get_image_mime_type
+from app.services.vision_service import analyze_diagram
 
 logger = logging.getLogger(__name__)
 
@@ -99,9 +100,25 @@ async def process_artifact_task(
         if file_type == "image":
             # 1. State: parsing
             await _update_artifact_status(artifact_id, "parsing")
-            vision_result = analyze_project_diagram(file_path)
-            summary = vision_result.get("summary", "")
-            chunks = vision_result.get("chunks", [])
+            vision_summary = ""
+            chunks = []
+            try:
+                vision_summary = await analyze_diagram(file_path)
+            except Exception as vision_err:
+                logger.warning(f"analyze_diagram fallback to legacy parser: {vision_err}")
+                legacy_res = analyze_project_diagram(file_path)
+                vision_summary = legacy_res.get("summary", "")
+                chunks = legacy_res.get("chunks", [])
+
+            summary = vision_summary
+            if not chunks and summary:
+                chunks = [
+                    {
+                        "text": f"Diagram Summary:\n{summary}",
+                        "chunk_index": 0,
+                        "metadata": {"diagram_type": "Architecture Diagram"},
+                    }
+                ]
 
             # 2. State: indexing
             await _update_artifact_status(artifact_id, "indexing", summary)

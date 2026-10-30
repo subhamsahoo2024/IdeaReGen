@@ -25,13 +25,20 @@ DATABASE_URL = f"sqlite+aiosqlite:///{DB_PATH}"
 CHROMA_DIR = (BACKEND_DIR / "chroma_db").resolve()
 
 # Vision & Multimodal Model Configurations
+LLM_BACKEND = os.getenv("LLM_BACKEND", "cloud").strip().lower()
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 GEMINI_VISION_MODEL = os.getenv("GEMINI_VISION_MODEL", "gemini-3.8-flash")
 GEMINI_CHAT_MODEL = os.getenv("GEMINI_CHAT_MODEL", "gemini-3.8-flash")
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
 GROQ_MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
-OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
-OLLAMA_VISION_MODEL = os.getenv("OLLAMA_VISION_MODEL", "moondream2")
+OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/")
+OLLAMA_VISION_MODEL = os.getenv("OLLAMA_VISION_MODEL", "moondream")
+LOCAL_TEXT_MODEL = os.getenv("LOCAL_TEXT_MODEL", os.getenv("OLLAMA_CHAT_MODEL", "qwen2.5:3b"))
+LOCAL_VISION_MODEL = os.getenv("LOCAL_VISION_MODEL", OLLAMA_VISION_MODEL)
+OLLAMA_NUM_CTX = int(os.getenv("OLLAMA_NUM_CTX", "2048"))
+OLLAMA_NUM_THREAD = int(os.getenv("OLLAMA_NUM_THREAD", "4"))
+OLLAMA_KEEP_ALIVE = int(os.getenv("OLLAMA_KEEP_ALIVE", "0"))
+VISION_TIMEOUT_SECONDS = float(os.getenv("VISION_TIMEOUT_SECONDS", "75.0"))
 
 # Academic & Literature Search Configurations
 SEMANTIC_SCHOLAR_API_KEY = os.getenv("SEMANTIC_SCHOLAR_API_KEY", "")

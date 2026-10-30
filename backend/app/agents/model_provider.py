@@ -1,12 +1,19 @@
 """
 LLM Provider Abstraction for IdeaReGen - Ideate, Research, Generate.
-Supports Google Gemini (via langchain-google-genai) and Groq (via langchain-groq)
-with fast timeouts, active model sanitization, and automatic fallback.
+Supports:
+1. Local Ollama Execution: qwen2.5:3b / phi3:mini with strict sequential RAM management (keep_alive=0,
+   explicit unload calls, 1.5s OS memory flush pause, context capped at 2048, threads capped at 4).
+2. Cloud APIs: Google Gemini (via langchain-google-genai) and Groq (via langchain-groq) with fast timeouts
+   and automatic fallback.
 """
+import asyncio
 import logging
 import os
+import time
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
+import httpx
+import requests
 from langchain_core.language_models.chat_models import BaseChatModel
 
 from app.core.config import (
@@ -14,6 +21,14 @@ from app.core.config import (
     GEMINI_CHAT_MODEL,
     GROQ_API_KEY,
     GROQ_MODEL,
+    LLM_BACKEND,
+    LOCAL_TEXT_MODEL,
+    LOCAL_VISION_MODEL,
+    OLLAMA_BASE_URL,
+    OLLAMA_KEEP_ALIVE,
+    OLLAMA_NUM_CTX,
+    OLLAMA_NUM_THREAD,
+    OLLAMA_VISION_MODEL,
 )
 
 logger = logging.getLogger(__name__)
@@ -43,12 +58,185 @@ def _resolve_groq_model(model_name: Optional[str] = None) -> str:
     return env_model or "openai/gpt-oss-120b"
 
 
+def _resolve_local_text_model(model_name: Optional[str] = None) -> str:
+    if model_name:
+        return model_name
+    env_model = (os.getenv("LOCAL_TEXT_MODEL") or os.getenv("OLLAMA_CHAT_MODEL") or LOCAL_TEXT_MODEL or "").strip()
+    return env_model or "qwen2.5:3b"
+
+
+# ─── Strict Sequential RAM Management Controller (16GB Optimization) ───────────
+
+async def unload_ollama_models(except_model: Optional[str] = None) -> List[str]:
+    """
+    Unloads active models from Ollama to ensure strict sequential RAM execution on 16GB systems.
+    Sends raw POST requests to http://localhost:11434/api/generate with {"keep_alive": 0}.
+    Enforces a 1.5s asynchronous pause to allow the OS to physically reclaim swapped/allocated pages.
+    """
+    base_url = (os.getenv("OLLAMA_BASE_URL") or OLLAMA_BASE_URL or "http://localhost:11434").rstrip("/")
+    unloaded: List[str] = []
+    targets: set[str] = set()
+
+    # 1. Discover currently loaded models in Ollama VRAM/RAM via /api/ps
+    try:
+        async with httpx.AsyncClient(timeout=4.0) as client:
+            resp = await client.get(f"{base_url}/api/ps")
+            if resp.status_code == 200:
+                data = resp.json()
+                for item in data.get("models", []):
+                    name = item.get("name") or item.get("model")
+                    if name:
+                        targets.add(name)
+    except Exception as exc:
+        logger.debug(f"Could not reach Ollama /api/ps ({exc}); falling back to known model tags.")
+
+    # 2. Add standard known model candidates
+    known_candidates = [
+        LOCAL_TEXT_MODEL,
+        LOCAL_VISION_MODEL,
+        OLLAMA_VISION_MODEL,
+        "qwen2.5:3b",
+        "phi3:mini",
+        "moondream",
+        "moondream2",
+    ]
+    for m in known_candidates:
+        if m:
+            targets.add(m)
+
+    # 3. Filter out except_model if specified
+    if except_model:
+        targets = {m for m in targets if m != except_model and not m.startswith(f"{except_model}:")}
+
+    if not targets:
+        return []
+
+    # 4. Issue explicit POST /api/generate with keep_alive: 0
+    async with httpx.AsyncClient(timeout=6.0) as client:
+        for model_name in targets:
+            try:
+                resp = await client.post(
+                    f"{base_url}/api/generate",
+                    json={"model": model_name, "keep_alive": 0},
+                )
+                if resp.status_code in (200, 404):
+                    unloaded.append(model_name)
+                    logger.info(f"Ollama RAM controller: evicted '{model_name}' (status={resp.status_code})")
+            except Exception as exc:
+                logger.debug(f"RAM controller: failed to evict '{model_name}': {exc}")
+
+    # 5. OS Memory Reclamation Delay (1.5s)
+    logger.info(
+        f"Ollama RAM controller: paused 1.5s for OS memory flush. Models evicted: {unloaded or list(targets)}"
+    )
+    await asyncio.sleep(1.5)
+    return unloaded
+
+
+def sync_unload_ollama_models(except_model: Optional[str] = None) -> List[str]:
+    """
+    Synchronous version of unload_ollama_models for synchronous call sites.
+    """
+    base_url = (os.getenv("OLLAMA_BASE_URL") or OLLAMA_BASE_URL or "http://localhost:11434").rstrip("/")
+    targets: set[str] = set()
+    unloaded: List[str] = []
+
+    try:
+        resp = requests.get(f"{base_url}/api/ps", timeout=3.0)
+        if resp.status_code == 200:
+            for item in resp.json().get("models", []):
+                name = item.get("name") or item.get("model")
+                if name:
+                    targets.add(name)
+    except Exception:
+        pass
+
+    known_candidates = [
+        LOCAL_TEXT_MODEL,
+        LOCAL_VISION_MODEL,
+        OLLAMA_VISION_MODEL,
+        "qwen2.5:3b",
+        "phi3:mini",
+        "moondream",
+        "moondream2",
+    ]
+    for m in known_candidates:
+        if m:
+            targets.add(m)
+
+    if except_model:
+        targets = {m for m in targets if m != except_model and not m.startswith(f"{except_model}:")}
+
+    for model_name in targets:
+        try:
+            r = requests.post(
+                f"{base_url}/api/generate",
+                json={"model": model_name, "keep_alive": 0},
+                timeout=5.0,
+            )
+            if r.status_code in (200, 404):
+                unloaded.append(model_name)
+        except Exception:
+            pass
+
+    time.sleep(1.5)
+    return unloaded
+
+
+def get_local_llm(
+    streaming: bool = True,
+    temperature: float = 0.5,
+    model_name: Optional[str] = None,
+) -> BaseChatModel:
+    """
+    Returns an instantiated LangChain ChatOllama client configured for local Ollama execution.
+    Applies strict sequential RAM management:
+      - Unloads competing models (especially vision models like moondream) before loading
+      - keep_alive=0 to drop weights immediately after generation
+      - num_ctx capped to 2048 to prevent memory bloat
+      - num_thread capped to 4 to prevent CPU throttling
+    """
+    clamped_temp = max(0.1, min(0.7, float(temperature)))
+    resolved_model = _resolve_local_text_model(model_name)
+    base_url = (os.getenv("OLLAMA_BASE_URL") or OLLAMA_BASE_URL or "http://localhost:11434").rstrip("/")
+
+    # Evict competing vision models before instantiating text model
+    try:
+        sync_unload_ollama_models(except_model=resolved_model)
+    except Exception as exc:
+        logger.warning(f"Could not execute pre-emptive model eviction: {exc}")
+
+    try:
+        from langchain_ollama import ChatOllama
+
+        logger.info(
+            f"Initializing local ChatOllama model: '{resolved_model}' at {base_url} "
+            f"(num_ctx={OLLAMA_NUM_CTX}, num_thread={OLLAMA_NUM_THREAD}, keep_alive=0, streaming={streaming})"
+        )
+        return ChatOllama(
+            base_url=base_url,
+            model=resolved_model,
+            temperature=clamped_temp,
+            streaming=streaming,
+            keep_alive=0,
+            num_ctx=OLLAMA_NUM_CTX,
+            num_thread=OLLAMA_NUM_THREAD,
+        )
+    except ImportError:
+        logger.error("langchain-ollama is not installed. Please install langchain-ollama.")
+        raise
+
+
 def determine_primary_and_fallback_providers(
     explicit_provider: Optional[str] = None,
 ) -> Tuple[str, Optional[str]]:
     """
-    Determines primary and secondary LLM providers based on environment keys.
+    Determines primary and secondary LLM providers based on environment keys and backend setting.
     """
+    backend_mode = (os.getenv("LLM_BACKEND") or LLM_BACKEND or "cloud").strip().lower()
+    if backend_mode == "local" or explicit_provider in ("local", "ollama"):
+        return "local", None
+
     env_provider = (os.getenv("LLM_PROVIDER") or "").strip().lower()
     chosen = explicit_provider or env_provider
 
@@ -64,8 +252,6 @@ def determine_primary_and_fallback_providers(
         return "gemini", ("groq" if has_groq else None)
 
     # Auto-detect best provider:
-    # If Groq key is present and valid, and Gemini key does not start with AIzaSy,
-    # prioritize Groq to avoid Google 400/404 errors.
     if has_groq and not _is_valid_gemini_key(gemini_key):
         return "groq", ("gemini" if has_gemini else None)
 
@@ -85,9 +271,19 @@ def get_llm(
     model_name: Optional[str] = None,
 ) -> BaseChatModel:
     """
-    Returns an instantiated LangChain chat model for the primary provider.
-    Enforces max_retries=1 and timeout=12.0 so errors fail fast without blocking.
+    Returns an instantiated LangChain chat model.
+    If LLM_BACKEND is 'local' (or provider is 'local'/'ollama'), returns ChatOllama.
+    Otherwise returns Cloud providers (Groq/Gemini) with fast timeouts and automatic fallback.
     """
+    backend_mode = (os.getenv("LLM_BACKEND") or LLM_BACKEND or "cloud").strip().lower()
+
+    if backend_mode == "local" or provider in ("local", "ollama"):
+        return get_local_llm(
+            streaming=streaming,
+            temperature=temperature,
+            model_name=model_name,
+        )
+
     clamped_temp = max(0.4, min(0.6, float(temperature)))
     primary_prov, _ = determine_primary_and_fallback_providers(provider)
 
@@ -159,7 +355,8 @@ def get_llm(
             raise
 
     raise RuntimeError(
-        "No active LLM provider configured. Please provide a valid GROQ_API_KEY or GEMINI_API_KEY in backend/.env"
+        "No active LLM provider configured. Please provide a valid GROQ_API_KEY or GEMINI_API_KEY in backend/.env, "
+        "or set LLM_BACKEND=local with Ollama running."
     )
 
 
@@ -170,6 +367,11 @@ def get_fallback_llm(
     """
     Returns an alternative LLM provider model if available for fallback.
     """
+    backend_mode = (os.getenv("LLM_BACKEND") or LLM_BACKEND or "cloud").strip().lower()
+    if backend_mode == "local":
+        # In local mode, fallback can be secondary local model or None
+        return None
+
     primary_prov, fallback_prov = determine_primary_and_fallback_providers()
     if not fallback_prov:
         groq_key = (os.getenv("GROQ_API_KEY") or GROQ_API_KEY or "").strip()
@@ -212,7 +414,6 @@ def search_arxiv(query: str, max_results: int = 5) -> str:
     if not papers:
         return f"No papers found on arXiv for query: '{query}'."
 
-    # Automatically persist to project literature cache if active project ID is in context
     pid = current_project_id_var.get(None)
     if pid:
         try:
@@ -248,7 +449,6 @@ def search_semantic_scholar(query: str, max_results: int = 5) -> str:
     if not papers:
         return f"No papers found on Semantic Scholar for query: '{query}'."
 
-    # Automatically persist to project literature cache if active project ID is in context
     pid = current_project_id_var.get(None)
     if pid:
         try:
@@ -313,4 +513,3 @@ def get_fallback_llm_with_tools(
     except Exception as exc:
         logger.warning(f"Fallback LLM does not support tool binding ({exc}). Returning raw fallback LLM.")
         return fb
-

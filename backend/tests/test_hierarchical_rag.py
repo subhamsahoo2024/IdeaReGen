@@ -102,7 +102,7 @@ class TestHierarchicalRAG(unittest.TestCase):
 
     def test_breadcrumbs_prepended_to_child_chunks(self):
         """Verify breadcrumbs are accurately formatted and prepended to all child chunks."""
-        header = build_breadcrumb_header("research_paper.pdf", "Methodology > Byzantine Fault Tolerance")
+        header = build_breadcrumb_header('research_paper.pdf', "Methodology > Byzantine Fault Tolerance")
         self.assertEqual(
             header,
             "[Document: research_paper.pdf | Section: Methodology > Byzantine Fault Tolerance]"
@@ -119,7 +119,7 @@ class TestHierarchicalRAG(unittest.TestCase):
             breadcrumb="Methodology > Byzantine Fault Tolerance",
             section_content=section_content,
             artifact_id=self.artifact_id,
-            file_name=self.file_name,
+            file_name='research_paper.pdf',
             parent_target_size=4000,
             child_target_size=200,
             child_overlap=50,

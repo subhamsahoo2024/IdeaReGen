@@ -26,7 +26,7 @@ backend/.env.*
 __pycache__/
 *.py[cod]
 .pytest_cache/
-
+test_output/
 # Local vector database
 backend/chroma_db/
 

@@ -1,6 +1,13 @@
+import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { WorkspaceProvider, useWorkspace } from "./context/WorkspaceContext";
 import { ToastProvider } from "./components/ui/Toast";
+import { OllamaSetupModal } from "./components/ui/OllamaSetupModal";
+import {
+  checkOllamaHealth,
+  getBackendStatus,
+  OllamaHealthStatus,
+} from "./services/ollamaHealth";
 import HomeView from "./views/HomeView";
 import WorkspaceView from "./views/WorkspaceView";
 
@@ -65,10 +72,52 @@ function AppRouter() {
   );
 }
 
+function OllamaHealthChecker() {
+  const [modalOpen, setModalOpen] = useState(false);
+  const [healthStatus, setHealthStatus] = useState<OllamaHealthStatus | null>(null);
+  const [isChecking, setIsChecking] = useState(false);
+
+  const runCheck = async () => {
+    setIsChecking(true);
+    try {
+      const status = await getBackendStatus();
+      if (status && status.backend === "local") {
+        const health = await checkOllamaHealth(
+          status.local_text_model || "qwen2.5:3b",
+          status.local_vision_model || "moondream"
+        );
+        setHealthStatus(health);
+        if (!health.isReachable || !health.hasTextModel) {
+          setModalOpen(true);
+        }
+      }
+    } catch {
+      // Backend not yet ready or offline
+    } finally {
+      setIsChecking(false);
+    }
+  };
+
+  useEffect(() => {
+    runCheck();
+  }, []);
+
+  return (
+    <OllamaSetupModal
+      isOpen={modalOpen}
+      onClose={() => setModalOpen(false)}
+      healthStatus={healthStatus}
+      onRecheck={runCheck}
+      isChecking={isChecking}
+    />
+  );
+}
+
 export default function App() {
   return (
     <WorkspaceProvider>
       <ToastProvider />
+      <OllamaHealthChecker />
       <AppRouter />
     </WorkspaceProvider>
   );

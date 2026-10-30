@@ -29,6 +29,7 @@ except ImportError:
 from app.core.config import (
     GEMINI_API_KEY,
     GEMINI_VISION_MODEL,
+    LLM_BACKEND,
     OLLAMA_BASE_URL,
     OLLAMA_VISION_MODEL,
 )
@@ -402,13 +403,17 @@ def analyze_project_diagram(
     # Determine execution provider
     selected_provider = provider
     if selected_provider is None:
-        # Check if Gemini API key is configured
-        api_key = GEMINI_API_KEY or os.environ.get("GEMINI_API_KEY", "")
-        if api_key:
-            selected_provider = GeminiVisionProvider(api_key=api_key)
-        else:
-            logger.info("GEMINI_API_KEY not found; routing to local Ollama (Moondream2).")
+        backend_mode = (os.getenv("LLM_BACKEND") or LLM_BACKEND or "cloud").strip().lower()
+        if backend_mode == "local":
+            logger.info("LLM_BACKEND is 'local'; routing to local Ollama (Moondream).")
             selected_provider = OllamaVisionProvider()
+        else:
+            api_key = (os.getenv("GEMINI_API_KEY") or GEMINI_API_KEY or "").strip()
+            if api_key and not api_key.startswith("your_"):
+                selected_provider = GeminiVisionProvider(api_key=api_key)
+            else:
+                logger.info("GEMINI_API_KEY not found; routing to local Ollama (Moondream).")
+                selected_provider = OllamaVisionProvider()
 
     # Execute vision inference with fallback
     parsed_result: Optional[Dict[str, Any]] = None

@@ -7,6 +7,7 @@ from app.api.chat import router as chat_router
 from app.api.literature import router as literature_router
 from app.api.reports import router as reports_router
 from app.api.ieee import router as ieee_router
+from app.api.system import router as system_router
 
 api_router = APIRouter(prefix="/api")
 
@@ -18,3 +19,4 @@ api_router.include_router(chat_router)
 api_router.include_router(literature_router)
 api_router.include_router(reports_router)
 api_router.include_router(ieee_router)
+api_router.include_router(system_router)

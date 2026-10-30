@@ -46,6 +46,11 @@ from app.services.vision_parser import (
     analyze_project_diagram,
 )
 
+from app.services.vision_service import (
+    VisionServiceException,
+    analyze_diagram,
+)
+
 from app.services.academic_search import (
     search_arxiv,
     search_semantic_scholar,
@@ -108,6 +113,8 @@ __all__ = [
     "parse_structured_document",
     # Vision parser
     "analyze_project_diagram",
+    "analyze_diagram",
+    "VisionServiceException",
     "VisionProvider",
     "GeminiVisionProvider",
     "OllamaVisionProvider",

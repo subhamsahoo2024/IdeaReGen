@@ -2,11 +2,14 @@
 Test for Project Report Compilation Engine (Single-column, code blocks, tables, headers).
 """
 
+import os
 import sys
+import unittest
 from pathlib import Path
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(BACKEND_DIR))
+if str(BACKEND_DIR) not in sys.path:
+    sys.path.insert(0, str(BACKEND_DIR))
 
 from app.export.compiler import compile_dual_deliverables
 
@@ -41,44 +44,41 @@ Field trials confirm persistent multi-drone perimeter tracking with < 20 ms perc
 """
 
 
-def main():
-    print("=== Testing Project Report Compilation Engine ===")
-    out_dir = BACKEND_DIR / "tests" / "test_output" / "report_verify"
-    out_dir.mkdir(parents=True, exist_ok=True)
+class TestPandocDocx(unittest.TestCase):
+    """Test suite for Project Report single-column DOCX and PDF compilation."""
 
-    results = compile_dual_deliverables(
-        content=SAMPLE_REPORT_MD,
-        doc_type="report",
-        title="Autonomous Perimeter Surveillance Engineering Report",
-        output_dir=out_dir,
-        safe_title="engineering_report_sample",
-    )
+    def test_report_compilation(self):
+        out_dir = BACKEND_DIR / "tests" / "test_output" / "report_verify"
+        out_dir.mkdir(parents=True, exist_ok=True)
 
-    for fmt, (path, pages) in results.items():
-        print(f"  [{fmt.upper()}] {path.name} ({pages} pages, {path.stat().st_size:,} bytes)")
+        results = compile_dual_deliverables(
+            content=SAMPLE_REPORT_MD,
+            doc_type="report",
+            title="Autonomous Perimeter Surveillance Engineering Report",
+            output_dir=out_dir,
+            safe_title="engineering_report_sample",
+        )
 
-    # Verify Report DOCX
-    docx_path = results["docx"][0]
-    from docx import Document
-    doc = Document(str(docx_path))
-    print(f"Report DOCX paragraphs: {len(doc.paragraphs)}, tables: {len(doc.tables)}")
-    assert len(doc.tables) >= 1, "Report DOCX missing tables!"
+        # 1. Verify Report DOCX
+        docx_path = results["docx"][0]
+        self.assertTrue(docx_path.exists())
+        self.assertGreater(docx_path.stat().st_size, 5000)
 
-    # Verify single column in report
-    sec = doc.sections[0]
-    cols = sec._sectPr.xpath('./w:cols')
-    # Either cols has num="1" or no cols tag (default single column)
-    num_cols = cols[0].get("{http://schemas.openxmlformats.org/wordprocessingml/2006/main}num") if cols else "1"
-    print(f"Report column count: {num_cols or '1 (standard single)'}")
-    assert num_cols in (None, "1"), f"Report should be single column, got {num_cols}!"
+        from docx import Document
+        doc = Document(str(docx_path))
+        self.assertGreaterEqual(len(doc.tables), 1, "Report DOCX missing tables!")
 
-    # Verify Report PDF
-    pdf_path = results["pdf"][0]
-    assert pdf_path.exists() and pdf_path.stat().st_size > 1000
-    print(f"Report PDF size: {pdf_path.stat().st_size:,} bytes")
+        # Verify single column in report
+        sec = doc.sections[0]
+        cols = sec._sectPr.xpath('./w:cols')
+        num_cols = cols[0].get("{http://schemas.openxmlformats.org/wordprocessingml/2006/main}num") if cols else "1"
+        self.assertIn(num_cols, (None, "1"), f"Report should be single column, got {num_cols}!")
 
-    print("[SUCCESS] Project Report compilation verified successfully!")
+        # 2. Verify Report PDF
+        pdf_path = results["pdf"][0]
+        self.assertTrue(pdf_path.exists())
+        self.assertGreater(pdf_path.stat().st_size, 1000)
 
 
 if __name__ == "__main__":
-    main()
+    unittest.main()

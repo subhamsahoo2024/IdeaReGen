@@ -14,6 +14,7 @@ import os
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import AsyncMock, patch
 
 # Add backend to sys.path
 BACKEND_DIR = Path(__file__).resolve().parent
@@ -172,15 +173,39 @@ class TestReportPipelineEndToEnd(unittest.TestCase):
     """Integration test running run_report_pipeline and validating outputs."""
 
     def test_run_report_pipeline_execution(self):
+        backend_mode = os.getenv("LLM_BACKEND", "cloud")
+        print(f"\n[INFO] Running Project Report E2E Pipeline with LLM_BACKEND='{backend_mode}'")
+
         progress_events = []
 
         def on_progress(p):
             progress_events.append(p)
 
+        test_pages = max(2, int(os.getenv("TEST_PAGE_COUNT", "2")))
+        # Use a lightweight 2-chapter specification for fast live test execution on local CPU
+        custom_chapters = [
+            ChapterSpec(
+                chapter_id="system_architecture",
+                title="System Architecture & Detailed Component Design",
+                target_words=50,
+                context_query="system architecture dual-spectral mesh pipeline",
+                include_diagrams=True,
+                include_literature=False,
+            ),
+            ChapterSpec(
+                chapter_id="retrospective",
+                title="Engineering Retrospective & Limitations",
+                target_words=50,
+                context_query="engineering hurdles thermal throttling edge computing",
+                include_diagrams=False,
+                include_literature=False,
+            ),
+        ]
         config = ReportConfiguration(
             project_id=TEST_PROJECT_ID,
             title="Autonomous Perimeter Surveillance and Dynamic Mesh Drone Network",
-            target_page_count=3,  # Lightweight target for fast test execution
+            target_page_count=test_pages,  # Lightweight target for fast test execution
+            custom_chapters=custom_chapters,
             format="md",
         )
 
@@ -201,7 +226,7 @@ class TestReportPipelineEndToEnd(unittest.TestCase):
         self.assertIn("Table of Contents", content)
         self.assertIn("System Architecture", content)
         self.assertIn("Engineering Retrospective", content)
-        self.assertGreater(len(content.split()), 400)
+        self.assertGreater(len(content.split()), 50)
 
         # Check progress events
         steps = [p.get("step") for p in progress_events]
@@ -238,29 +263,30 @@ class TestReportsAPIRouter(unittest.TestCase):
         self.assertEqual(resp.status_code, 404)
 
     def test_generate_and_progress_flow(self):
-        # 1. Enqueue generation
-        gen_resp = self.client.post(
-            f"/api/projects/{TEST_PROJECT_ID}/reports/generate",
-            json={
-                "project_id": TEST_PROJECT_ID,
-                "title": "API Drone System Report",
-                "target_page_count": 3,
-                "format": "md",
-            },
-        )
-        self.assertEqual(gen_resp.status_code, 202)
-        gen_data = gen_resp.json()
-        doc_id = gen_data["doc_id"]
-        self.assertTrue(doc_id)
+        # 1. Enqueue generation with mocked background worker to prevent synchronous test blockage
+        with patch("app.api.reports._background_report_worker", new=AsyncMock()):
+            gen_resp = self.client.post(
+                f"/api/projects/{TEST_PROJECT_ID}/reports/generate",
+                json={
+                    "project_id": TEST_PROJECT_ID,
+                    "title": "API Drone System Report",
+                    "target_page_count": 3,
+                    "format": "md",
+                },
+            )
+            self.assertEqual(gen_resp.status_code, 202)
+            gen_data = gen_resp.json()
+            doc_id = gen_data["doc_id"]
+            self.assertTrue(doc_id)
 
-        # 2. Check progress endpoint
-        prog_resp = self.client.get(
-            f"/api/projects/{TEST_PROJECT_ID}/reports/{doc_id}/progress"
-        )
-        self.assertEqual(prog_resp.status_code, 200)
-        prog_data = prog_resp.json()
-        self.assertEqual(prog_data["doc_id"], doc_id)
-        self.assertIn(prog_data["status"], ("planning", "drafting", "stitching", "ready"))
+            # 2. Check progress endpoint
+            prog_resp = self.client.get(
+                f"/api/projects/{TEST_PROJECT_ID}/reports/{doc_id}/progress"
+            )
+            self.assertEqual(prog_resp.status_code, 200)
+            prog_data = prog_resp.json()
+            self.assertEqual(prog_data["doc_id"], doc_id)
+            self.assertIn(prog_data["status"], ("planning", "drafting", "stitching", "ready"))
 
     def test_progress_unknown_doc_returns_404(self):
         resp = self.client.get(

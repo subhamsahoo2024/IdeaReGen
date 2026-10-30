@@ -7,14 +7,12 @@ Automated Test for FastAPI Dual-Format Download Endpoints:
 import asyncio
 import os
 import sys
+import unittest
 from pathlib import Path
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(BACKEND_DIR))
-
-# Ensure UTF-8 output
-if hasattr(sys.stdout, "reconfigure"):
-    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+if str(BACKEND_DIR) not in sys.path:
+    sys.path.insert(0, str(BACKEND_DIR))
 
 from fastapi.testclient import TestClient
 from sqlalchemy import select
@@ -24,7 +22,6 @@ from app.db.database import async_session_factory, init_db
 from app.db.models import GeneratedDocument, Project
 from app.export.compiler import compile_dual_deliverables
 from app.main import app
-
 
 SAMPLE_PAPER_MD = r"""# Swarm UAV Cooperative Surveillance Network
 
@@ -49,101 +46,83 @@ Experimental metrics across standard benchmark environments:
 """
 
 
-async def setup_test_data():
-    await init_db()
-    project_id = "test-proj-phase6-export"
-    doc_id = "test-doc-phase6-dual"
+class TestDualExportAPI(unittest.TestCase):
+    """Test suite for downloading dual-format PDF and DOCX files from the REST API."""
 
-    _, output_dir = ensure_project_storage(project_id)
-    safe_title = "Swarm_UAV_Surveillance"
+    @classmethod
+    def setUpClass(cls):
+        asyncio.run(cls._setup_data())
+        cls.client = TestClient(app)
 
-    # Pre-compile dual deliverables
-    results = compile_dual_deliverables(
-        content=SAMPLE_PAPER_MD,
-        doc_type="ieee",
-        title="Swarm UAV Cooperative Surveillance Network",
-        output_dir=output_dir,
-        safe_title=safe_title,
-        project_id=project_id,
-    )
+    @classmethod
+    async def _setup_data(cls):
+        await init_db()
+        cls.project_id = "test-proj-phase6-export"
+        cls.doc_id = "test-doc-phase6-dual"
 
-    pdf_path = results["pdf"][0]
+        _, output_dir = ensure_project_storage(cls.project_id)
+        cls.safe_title = "Swarm_UAV_Surveillance"
 
-    async with async_session_factory() as session:
-        # Check project
-        p = await session.scalar(select(Project).where(Project.id == project_id))
-        if not p:
-            p = Project(
-                id=project_id,
-                title="Phase 6 Verification Project",
-                target_type="ieee",
-                description="Testing dual PDF & DOCX export",
-            )
-            session.add(p)
+        results = compile_dual_deliverables(
+            content=SAMPLE_PAPER_MD,
+            doc_type="ieee",
+            title="Swarm UAV Cooperative Surveillance Network",
+            output_dir=output_dir,
+            safe_title=cls.safe_title,
+            project_id=cls.project_id,
+        )
 
-        # Check doc
-        d = await session.scalar(select(GeneratedDocument).where(GeneratedDocument.id == doc_id))
-        if not d:
-            d = GeneratedDocument(
-                id=doc_id,
-                project_id=project_id,
-                title=safe_title,
-                doc_type="ieee",
-                format="pdf",
-                page_count=results["pdf"][1],
-                file_path=str(pdf_path),
-                status="ready",
-            )
-            session.add(d)
-        else:
-            d.file_path = str(pdf_path)
-            d.status = "ready"
+        pdf_path = results["pdf"][0]
 
-        await session.commit()
+        async with async_session_factory() as session:
+            p = await session.scalar(select(Project).where(Project.id == cls.project_id))
+            if not p:
+                p = Project(
+                    id=cls.project_id,
+                    title="Phase 6 Verification Project",
+                    target_type="ieee",
+                    description="Testing dual PDF & DOCX export",
+                )
+                session.add(p)
 
-    return project_id, doc_id, safe_title
+            d = await session.scalar(select(GeneratedDocument).where(GeneratedDocument.id == cls.doc_id))
+            if not d:
+                d = GeneratedDocument(
+                    id=cls.doc_id,
+                    project_id=cls.project_id,
+                    title=cls.safe_title,
+                    doc_type="ieee",
+                    format="pdf",
+                    page_count=results["pdf"][1],
+                    file_path=str(pdf_path),
+                    status="ready",
+                )
+                session.add(d)
+            else:
+                d.file_path = str(pdf_path)
+                d.status = "ready"
 
+            await session.commit()
 
-def main():
-    print("=== Testing FastAPI Dual Export Endpoints ===")
-    project_id, doc_id, safe_title = asyncio.run(setup_test_data())
+    def test_download_pdf(self):
+        res_pdf = self.client.get(f"/api/projects/{self.project_id}/documents/{self.doc_id}/download?format=pdf")
+        self.assertEqual(res_pdf.status_code, 200)
+        self.assertIn("application/pdf", res_pdf.headers.get("content-type", ""))
+        self.assertTrue(res_pdf.content.startswith(b"%PDF-"))
+        self.assertGreater(len(res_pdf.content), 5000)
 
-    client = TestClient(app)
+    def test_download_docx(self):
+        res_docx = self.client.get(f"/api/projects/{self.project_id}/documents/{self.doc_id}/download?format=docx")
+        self.assertEqual(res_docx.status_code, 200)
+        self.assertIn("wordprocessingml.document", res_docx.headers.get("content-type", ""))
+        self.assertTrue(res_docx.content.startswith(b"PK\x03\x04"))
+        self.assertGreater(len(res_docx.content), 5000)
 
-    # 1. Download as PDF
-    print("\n1. Testing GET download with format=pdf...")
-    res_pdf = client.get(f"/api/projects/{project_id}/documents/{doc_id}/download?format=pdf")
-    print(f"  Response status: {res_pdf.status_code}")
-    print(f"  Content-Type: {res_pdf.headers.get('content-type')}")
-    print(f"  Content-Length: {len(res_pdf.content):,} bytes")
-    assert res_pdf.status_code == 200, f"Expected 200, got {res_pdf.status_code}"
-    assert "application/pdf" in res_pdf.headers.get("content-type", ""), "Wrong content-type for PDF!"
-    assert res_pdf.content.startswith(b"%PDF-"), "Invalid PDF binary signature!"
-    assert len(res_pdf.content) > 5000, "PDF content too small!"
-    print("  [PASS] PDF download endpoint returned valid binary PDF.")
-
-    # 2. Download as DOCX
-    print("\n2. Testing GET download with format=docx...")
-    res_docx = client.get(f"/api/projects/{project_id}/documents/{doc_id}/download?format=docx")
-    print(f"  Response status: {res_docx.status_code}")
-    print(f"  Content-Type: {res_docx.headers.get('content-type')}")
-    print(f"  Content-Length: {len(res_docx.content):,} bytes")
-    assert res_docx.status_code == 200, f"Expected 200, got {res_docx.status_code}"
-    assert "wordprocessingml.document" in res_docx.headers.get("content-type", ""), "Wrong content-type for DOCX!"
-    assert res_docx.content.startswith(b"PK\x03\x04"), "Invalid DOCX binary signature (ZIP header)!"
-    assert len(res_docx.content) > 5000, "DOCX content too small!"
-    print("  [PASS] DOCX download endpoint returned valid binary Word document.")
-
-    # 3. Download without format query param (defaults to doc.format)
-    print("\n3. Testing GET download without format param...")
-    res_default = client.get(f"/api/projects/{project_id}/documents/{doc_id}/download")
-    assert res_default.status_code == 200
-    assert "application/pdf" in res_default.headers.get("content-type", "")
-    print("  [PASS] Default download returned primary deliverable.")
-
-    print("\n[SUCCESS] All Dual-Format API Export Endpoints Verified Successfully!")
+    def test_download_default(self):
+        res_default = self.client.get(f"/api/projects/{self.project_id}/documents/{self.doc_id}/download")
+        self.assertEqual(res_default.status_code, 200)
+        self.assertIn("application/pdf", res_default.headers.get("content-type", ""))
 
 
 if __name__ == "__main__":
-    main()
-
+    unittest.main()

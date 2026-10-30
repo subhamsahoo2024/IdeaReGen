@@ -4,6 +4,7 @@ Tests structured prompt generation, JSON parsing, 1-3 rich ChromaDB chunk creati
 fallback provider abstractions, and integration with ChromaDB vector store.
 """
 
+import os
 import sys
 import tempfile
 import unittest
@@ -160,6 +161,21 @@ class TestVisionParser(unittest.TestCase):
         self.assertEqual(result["diagram_type"], "Microservices Architecture")
         self.assertEqual(len(result["key_entities"]), 3)
         self.assertTrue(1 <= len(result["chunks"]) <= 3)
+
+    def test_vision_provider_selection_respects_backend(self):
+        """Verifies analyze_project_diagram defaults to OllamaVisionProvider when LLM_BACKEND=local."""
+        with patch.dict(os.environ, {"LLM_BACKEND": "local"}):
+            with patch.object(OllamaVisionProvider, "analyze") as mock_ollama_analyze:
+                mock_ollama_analyze.return_value = {
+                    "diagram_type": "Local Diagram",
+                    "key_entities": ["Local Module"],
+                    "data_flow_and_relationships": "Local flow",
+                    "methodology_or_workflow": "Local workflow",
+                    "summary": "Local summary",
+                }
+                res = analyze_project_diagram(image_path=str(self.test_img_path))
+                mock_ollama_analyze.assert_called_once()
+                self.assertEqual(res["diagram_type"], "Local Diagram")
 
     def test_invalid_image_handling(self):
         """Test invalid file path and corrupted image file handling."""

@@ -354,7 +354,7 @@ export default function ArtifactPreviewModal({
                             AI Vision Analysis in Progress…
                           </p>
                           <p className="text-[11px] text-slate-400 mt-1 max-w-xs">
-                            Extracting architectural nodes, data flows, and hardware specifications using Moondream.
+                            Extracting architectural nodes, data flows, and hardware specifications using configured vision model.
                           </p>
                         </div>
                       </div>

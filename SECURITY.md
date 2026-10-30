@@ -38,7 +38,7 @@ IdeaReGen is designed with security and privacy at its foundation:
    - Secret API keys (Gemini, Groq, Semantic Scholar) are stored solely in `backend/.env` on your local machine.
    - Frontend client bundles are strictly decoupled from provider credentials.
 3. **Private Offline Inference:**
-   - IdeaReGen supports 100% offline inference using local Ollama models (`qwen2.5:3b`, `moondream2`). In local mode, zero prompt tokens or user files are sent over the network.
+   - IdeaReGen supports 100% offline inference using local models via Ollama. In local mode, zero prompt tokens or user files are sent over the network.
 4. **Sanitized LaTeX & Document Compilation:**
    - Document compilation is executed via embedded Tectonic or local Pandoc pipelines with strict input sanitization.
 

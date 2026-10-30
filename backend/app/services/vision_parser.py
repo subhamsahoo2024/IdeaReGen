@@ -438,7 +438,7 @@ def analyze_project_diagram(
     if parsed_result is None:
         raise VisionServiceError(
             f"Vision analysis unavailable: {last_error}. "
-            "Please configure GEMINI_API_KEY in backend/.env or start local Ollama with 'ollama run moondream2'."
+            "Please configure GEMINI_API_KEY in backend/.env or start local Ollama with your configured vision model."
         ) from last_error
 
     # Extract required fields with safe fallbacks

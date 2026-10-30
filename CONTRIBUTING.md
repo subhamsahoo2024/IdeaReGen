@@ -42,7 +42,7 @@ By participating in this project, you agree to abide by our [Code of Conduct](CO
 - **Node.js**: v18.0.0 or higher & `npm`
 - **Python**: v3.10 or higher
 - **Rust & Cargo**: Required for building the Tauri desktop shell ([Install Rust](https://www.rust-lang.org/tools/install))
-- *(Optional)* **Ollama**: For running local offline models (`qwen2.5:3b`, `moondream2`)
+- *(Optional)* **Ollama**: For running local offline inference (you can configure any reasoning and vision models of your choice in `backend/.env`)
 
 ### 1. Clone & Fork
 ```bash
@@ -129,7 +129,7 @@ python -m unittest discover -s backend/tests -p "test_*.py"
 
 We follow the [Conventional Commits](https://www.conventionalcommits.org/) specification:
 
-- `feat:` A new user-facing feature (e.g., `feat: add support for Groq Llama 3.3 model`)
+- `feat:` A new user-facing feature (e.g., `feat: add support for dynamic section planning`)
 - `fix:` A bug fix (e.g., `fix: resolve latex math formula escaping in docx exporter`)
 - `docs:` Documentation changes only (e.g., `docs: add troubleshooting steps for Ollama on Linux`)
 - `refactor:` Code refactoring without changing functionality (e.g., `refactor: modularize document synthesizer graph`)

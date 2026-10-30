@@ -30,7 +30,7 @@ Please describe the tests you ran to verify your changes:
 
 **Environment Details:**
 - OS: [e.g. Windows 11, macOS Sequoia, Ubuntu 24.04]
-- LLM Provider: [e.g. Ollama (qwen2.5:3b), Gemini 3.8 Flash, Groq]
+- LLM Provider: [e.g. Local Ollama, Gemini API, Groq API]
 
 ---
 

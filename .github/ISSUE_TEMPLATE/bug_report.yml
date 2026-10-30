@@ -35,10 +35,10 @@ body:
       label: LLM Backend & Model
       description: Which model provider were you using when the issue occurred?
       options:
-        - Local Offline (Ollama - qwen2.5:3b / moondream2)
-        - Cloud (Google Gemini API - gemini-3.8-flash)
-        - Cloud (Groq API)
-        - Mixed / Fallback Mode
+        - Local Offline Mode (Ollama)
+        - Cloud API Mode (Google Gemini)
+        - Cloud API Mode (Groq)
+        - Mixed / Fallback Scaffolding Mode
     validations:
       required: true
   - type: textarea

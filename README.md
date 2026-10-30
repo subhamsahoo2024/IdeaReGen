@@ -37,18 +37,18 @@ Built on top of a secure desktop shell with sandboxed local workspaces, IdeaReGe
 - **Center Pane — Continuous Consultation Chat Copilot:** A multi-turn AI research advisor powered by LangGraph. Brainstorms novel directions, critiques system workflows, formulates mathematical problem statements, and benchmarks concepts against your uploaded files.
 - **Right Pane — Real-Time Document Synthesis & Preview:** Live document configuration with target page budgeting, real-time section-by-section generation tracking, in-app Markdown rendering, and instant export to `.pdf` and editable `.docx`.
 
-### 🧠 Dual LLM Engine: Local & Cloud Flexibility
-IdeaReGen is designed with a hardware-conscious model abstraction layer supporting both 100% offline private execution and ultra-fast cloud inference:
+### 🧠 Bring Your Own Model: Local & Cloud Flexibility
+IdeaReGen is model-agnostic and provides a hardware-conscious abstraction layer supporting both 100% offline private execution and ultra-fast cloud inference. **You can run any model of your choice** simply by configuring its identifier in `backend/.env`:
 
 - **Local Inference (Offline & Private via Ollama):**
-  - **Reasoning & Chat Copilot:** `qwen2.5:3b` or `llama3.2`
-  - **Diagram & Architecture Vision:** `moondream2`
-  - Optimized for consumer hardware (CPU or 16 GB RAM laptops) using sequential model loading to conserve memory.
-  - Zero external network calls; sensitive lab data never leaves your computer.
+  - **Reasoning & Chat Copilot:** Run any reasoning, instruction, or chat model supported by your local Ollama instance.
+  - **Diagram & Architecture Vision:** Run any vision model supported by Ollama for extracting nodes, pipelines, and schematics.
+  - Optimized for consumer hardware (CPU or 16 GB RAM laptops) with sequential model loading to conserve memory.
+  - 100% offline; zero external network calls, keeping sensitive lab research and intellectual property strictly on your machine.
 - **Cloud Inference (High-Performance Prototyping):**
-  - **Google Gemini API:** `gemini-3.8-flash` for high-resolution visual diagram parsing and rapid streaming consultation.
-  - **Groq API Fallback:** High-throughput inference (`openai/gpt-oss-120b` or Llama models) with near-zero latency.
-- **Automatic Fallback Architecture:** If cloud APIs hit rate limits or go offline, the agent automatically pivots to local Ollama models or resilient scaffolding to guarantee continuous document synthesis.
+  - **Google Gemini API:** Connect to any multimodal Gemini model for visual diagram parsing and rapid streaming consultation.
+  - **Groq API Fallback:** Connect to any model hosted on Groq for ultra-low latency, high-throughput generation.
+- **Automatic Fallback Architecture:** If cloud APIs hit rate limits or lose connectivity, the agent automatically pivots to your configured local models or resilient scaffolding to guarantee uninterrupted synthesis.
 
 ### 📚 Autonomous Literature Discovery & Novelty Benchmarking
 - **Integrated Academic Search:** Queries both **arXiv** and **Semantic Scholar** APIs directly from consultation chat without leaving the app.
@@ -158,27 +158,41 @@ cd idearegen
    cp backend/.env.example backend/.env
    ```
 
-4. **Edit `backend/.env` with your preferred model provider:**
-   - **For Cloud Inference (Fast prototyping):**
-     ```env
-     GEMINI_API_KEY=your_gemini_api_key_here
-     GEMINI_VISION_MODEL=gemini-3.8-flash
-     GEMINI_CHAT_MODEL=gemini-3.8-flash
+4. **Configure your chosen models in `backend/.env`:**
+   IdeaReGen is designed to work with **any model of your choice**. You can configure your preferred chat and vision models in `backend/.env`:
 
-     GROQ_API_KEY=your_groq_api_key_here
-     GROQ_MODEL=openai/gpt-oss-120b
-     ```
-   - **For Local Offline Inference (Ollama):**
-     Ensure Ollama is running and pull the lightweight models:
-     ```bash
-     ollama pull qwen2.5:3b
-     ollama pull moondream2
-     ```
-     In `backend/.env`:
+   - **For Cloud Inference:**
      ```env
+     # Enable cloud provider mode
+     LLM_BACKEND=cloud
+
+     # Google Gemini API
+     GEMINI_API_KEY=your_gemini_api_key_here
+     GEMINI_CHAT_MODEL=your_preferred_gemini_chat_model
+     GEMINI_VISION_MODEL=your_preferred_gemini_vision_model
+
+     # Groq API (Optional fallback)
+     GROQ_API_KEY=your_groq_api_key_here
+     GROQ_MODEL=your_preferred_groq_model
+     ```
+
+   - **For Local Offline Inference (Ollama):**
+     Ensure Ollama is running locally, then pull any text reasoning model and vision model you prefer:
+     ```bash
+     ollama pull <your_chosen_chat_model>
+     ollama pull <your_chosen_vision_model>
+     ```
+     Set your model identifiers in `backend/.env`:
+     ```env
+     # Enable local offline mode
+     LLM_BACKEND=local
+
+     # Local Ollama Endpoint & Model Identifiers
      OLLAMA_BASE_URL=http://localhost:11434
-     OLLAMA_CHAT_MODEL=qwen2.5:3b
-     OLLAMA_VISION_MODEL=moondream2
+     OLLAMA_CHAT_MODEL=your_chosen_chat_model
+     OLLAMA_VISION_MODEL=your_chosen_vision_model
+     LOCAL_TEXT_MODEL=your_chosen_chat_model
+     LOCAL_VISION_MODEL=your_chosen_vision_model
      ```
 
 5. **Start the backend server:**
@@ -315,16 +329,19 @@ flowchart LR
 
 ## ⚙️ Configuration Reference (`backend/.env`)
 
-| Variable | Description | Default |
+You can run **any model** by specifying its identifier in your environment configuration:
+
+| Variable | Description | Configuration / Value |
 | :--- | :--- | :--- |
-| `GEMINI_API_KEY` | Google AI Studio API Key for multimodal vision & cloud chat | Optional |
-| `GEMINI_CHAT_MODEL` | Cloud chat model identifier | `gemini-3.8-flash` |
-| `GEMINI_VISION_MODEL` | Multimodal model for diagram and architectural image parsing | `gemini-3.8-flash` |
-| `OLLAMA_BASE_URL` | Base URL for local Ollama daemon | `http://localhost:11434` |
-| `OLLAMA_CHAT_MODEL` | Local CPU/GPU language model for private chat | `qwen2.5:3b` |
-| `OLLAMA_VISION_MODEL` | Local vision language model for diagram processing | `moondream2` |
-| `GROQ_API_KEY` | Groq Console API Key for ultra-fast fallback generation | Optional |
-| `GROQ_MODEL` | Model hosted on Groq Cloud | `openai/gpt-oss-120b` |
+| `LLM_BACKEND` | Active provider mode: `'local'` (offline Ollama) or `'cloud'` (APIs) | `local` or `cloud` |
+| `OLLAMA_BASE_URL` | Base URL for your local Ollama daemon | `http://localhost:11434` |
+| `OLLAMA_CHAT_MODEL` | Local language model identifier for private chat & drafting | Any model pulled in Ollama |
+| `OLLAMA_VISION_MODEL` | Local vision model identifier for diagram and architecture inspection | Any vision model in Ollama |
+| `GEMINI_API_KEY` | Google AI Studio API key for multimodal vision & cloud chat | Optional (for cloud mode) |
+| `GEMINI_CHAT_MODEL` | Cloud chat model identifier | Any compatible Gemini model |
+| `GEMINI_VISION_MODEL` | Multimodal model identifier for diagram and architectural image parsing | Any compatible Gemini model |
+| `GROQ_API_KEY` | Groq Console API key for ultra-fast generation | Optional (for cloud fallback) |
+| `GROQ_MODEL` | Model identifier hosted on Groq Cloud | Any model supported on Groq |
 | `SEMANTIC_SCHOLAR_API_KEY` | Optional key for higher Semantic Scholar API rate limits | Optional |
 | `BACKEND_PORT` | Port for the FastAPI backend server | `8000` |
 
@@ -350,7 +367,7 @@ python backend/run_tests.py --unit
 # Run model provider & vision tests (21 tests, ~45 seconds)
 python backend/run_tests.py --backend
 
-# Run live end-to-end synthesis pipelines (20 tests, live Ollama)
+# Run live end-to-end synthesis pipelines (with your configured models)
 python backend/run_tests.py --e2e
 
 # Run tests with temporary backend switch to cloud (without modifying .env)
@@ -365,7 +382,7 @@ python backend/run_tests.py --all
 ## 🔒 Security & Privacy Guarantees
 
 - **Local-First Execution:** Your projects, uploaded documents, chat conversations, and drafts reside strictly in `backend/data/workbench.db` and the sandboxed `workspace/projects/{project_id}/` folder on your machine.
-- **Private Offline Option:** By configuring Ollama as your model provider, zero research data, prompt tokens, or diagram pixels are transmitted to external servers.
+- **Private Offline Option:** By configuring your preferred local model in Ollama, zero research data, prompt tokens, or diagram pixels are transmitted to external servers.
 - **No Secret Leaks:** Frontend client bundles never contain secret API keys; all external model and search calls are brokered through the sandboxed Python backend via `backend/.env`.
 
 ---

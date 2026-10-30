@@ -745,11 +745,33 @@ def compile_docx_deliverable(
     try:
         from docx import Document
         from docx.enum.text import WD_ALIGN_PARAGRAPH
-        from docx.oxml import parse_xml
-        from docx.oxml.ns import nsdecls
+        from docx.oxml import OxmlElement, parse_xml
+        from docx.oxml.ns import nsdecls, qn
         from docx.shared import Inches, Pt, RGBColor
 
         doc = Document()
+
+        if doc_type.lower() == "ieee":
+            # Strict 2-column layout for research papers
+            for sec in doc.sections:
+                sec.top_margin = Inches(0.75)
+                sec.bottom_margin = Inches(0.75)
+                sec.left_margin = Inches(0.75)
+                sec.right_margin = Inches(0.75)
+                sectPr = sec._sectPr
+                cols = sectPr.xpath('./w:cols')
+                el = cols[0] if cols else OxmlElement('w:cols')
+                el.set(qn('w:num'), '2')
+                el.set(qn('w:space'), '720')  # 0.5 in gap
+                if not cols:
+                    sectPr.append(el)
+        else:
+            # Single-column Project Report styling
+            for sec in doc.sections:
+                sec.top_margin = Inches(1.0)
+                sec.bottom_margin = Inches(1.0)
+                sec.left_margin = Inches(1.0)
+                sec.right_margin = Inches(1.0)
 
         # Document Title Header
         title_p = doc.add_heading(clean_title, level=0)

@@ -1,7 +1,7 @@
 {
   "name": "idearegen",
   "description": "IdeaReGen - Ideate, Research, Generate",
-  "private": true,
+  "license": "MIT",
   "version": "0.1.0",
   "type": "module",
   "scripts": {

@@ -17,6 +17,7 @@
   <img src="https://img.shields.io/badge/Vector_DB-ChromaDB-FF6600?style=flat-square" alt="ChromaDB" />
   <img src="https://img.shields.io/badge/Storage-SQLite_Async-003B57?style=flat-square&logo=sqlite&logoColor=white" alt="SQLite" />
   <img src="https://img.shields.io/badge/Document_Compilers-Tectonic_LaTeX_|_Pandoc-4A154B?style=flat-square" alt="Compilers" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square" alt="License: MIT" /></a>
 </p>
 
 ---
@@ -369,6 +370,16 @@ python backend/run_tests.py --all
 
 ---
 
+## 🤝 Contributing & Community
+
+Contributions are what make the open source community such an amazing place to learn, inspire, and create. Any contributions you make to **IdeaReGen** are **greatly appreciated**.
+
+- **Contributing Guidelines:** Please read our [Contributing Guide](CONTRIBUTING.md) for details on our code of conduct, development setup, and pull request process.
+- **Code of Conduct:** We are committed to providing a welcoming community. See [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
+- **Security Policy:** To report security vulnerabilities or read our privacy guarantees, refer to [SECURITY.md](SECURITY.md).
+
+---
+
 ## 📄 License
 
-This project is licensed under the MIT — see the [LICENSE](LICENSE) file for details.
+This project is open-source and licensed under the **MIT License** — see the [LICENSE](LICENSE) file for details.

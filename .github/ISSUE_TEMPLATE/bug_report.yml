@@ -1,0 +1,77 @@
+name: 🐛 Bug Report
+description: Create a report to help us fix a bug or unexpected behavior in IdeaReGen.
+title: "[Bug]: "
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting a bug! Please ensure you are running the latest version of IdeaReGen before submitting.
+  - type: input
+    id: version
+    attributes:
+      label: IdeaReGen Version
+      description: What version or commit of IdeaReGen are you running?
+      placeholder: "e.g. 0.1.0 or commit c373a8b"
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating System
+      description: What OS are you running IdeaReGen on?
+      options:
+        - Windows 11
+        - Windows 10
+        - macOS (Apple Silicon - M1/M2/M3)
+        - macOS (Intel)
+        - Ubuntu / Debian Linux
+        - Other Linux
+    validations:
+      required: true
+  - type: dropdown
+    id: llm_backend
+    attributes:
+      label: LLM Backend & Model
+      description: Which model provider were you using when the issue occurred?
+      options:
+        - Local Offline (Ollama - qwen2.5:3b / moondream2)
+        - Cloud (Google Gemini API - gemini-3.8-flash)
+        - Cloud (Groq API)
+        - Mixed / Fallback Mode
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: Description of the Bug
+      description: A clear and concise description of what the bug is.
+      placeholder: "When clicking 'Generate Deliverable', the section synthesis failed with..."
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to Reproduce
+      description: Step-by-step instructions to reproduce the issue.
+      placeholder: |
+        1. Open IdeaReGen Hub
+        2. Create a new project titled 'Test Project'
+        3. Upload an architecture diagram (.png)
+        4. Ask the copilot to benchmark it
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected Behavior
+      description: What did you expect to happen instead?
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or Console Output
+      description: Paste relevant terminal or console logs here. Please ensure no private API keys are included.
+      render: shell
+

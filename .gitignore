@@ -7,12 +7,17 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
-node_modules
-dist
-dist-ssr
+# Node dependencies and frontend build artifacts
+node_modules/
+dist/
+dist-ssr/
 *.local
-backend/venv
-.agents
+
+# Python virtual environment & agent cache
+backend/venv/
+venv/
+env/
+.agents/
 
 # Local environment configuration and secrets
 .env
@@ -22,25 +27,45 @@ backend/.env
 backend/.env.*
 !backend/.env.example
 
-# Python-generated files and local tooling state
+# Python cache & test output
 __pycache__/
 *.py[cod]
 .pytest_cache/
 test_output/
 
-# Local vector database
+# PyInstaller standalone build outputs
+backend/build/
+backend/dist/
+build/
+*.spec
+
+# Rust & Tauri build artifacts
+target/
+src-tauri/target/
+src-tauri/gen/schemas/
+
+# Local vector storage and SQLite databases
 backend/chroma_db/
-
-/workspace/
+backend/workbench.db
 backend/data/*.db
+*.db
+*.sqlite
+*.sqlite3
 
-# Editor directories and files
+# Sandboxed project workspaces (user uploads, temp files, and generated output)
+/workspace/projects/
+/workspace/
+
+# Editor and Operating System files
 .vscode/*
 !.vscode/extensions.json
-.idea
+.idea/
 .DS_Store
+Thumbs.db
 *.suo
 *.ntvs*
 *.njsproj
 *.sln
 *.sw?
+*.tmp
+*.bak

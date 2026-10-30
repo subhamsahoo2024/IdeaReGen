@@ -1,0 +1,51 @@
+name: 💡 Feature Request
+description: Propose a new feature, model integration, or improvement for IdeaReGen.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        We welcome ideas for new features, document formats, local LLM integrations, and UI enhancements!
+  - type: dropdown
+    id: category
+    attributes:
+      label: Feature Category
+      description: What part of IdeaReGen does this proposal affect?
+      options:
+        - Consultation Copilot & Agents (LangGraph)
+        - Local LLM Inference & Ollama Integration
+        - Literature Discovery & Benchmarking (arXiv / Semantic Scholar)
+        - Document Synthesis & LaTeX/Pandoc Exporters
+        - Desktop Shell & UI (Tauri / React / Tailwind)
+        - Ingestion & Multimodal Vision
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Is your feature request related to a problem?
+      description: A clear description of the pain point or limitation you are experiencing.
+      placeholder: "I'm always frustrated when..."
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed Solution or Behavior
+      description: Describe how you envision this feature working in IdeaReGen.
+      placeholder: "Add support for custom LaTeX templates or DeepSeek R1 local reasoning..."
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives Considered
+      description: Any alternative solutions or workarounds you've explored.
+  - type: textarea
+    id: additional_context
+    attributes:
+      label: Additional Context or Mockups
+      description: Add any mockups, screenshots, or architectural sketches here.
+

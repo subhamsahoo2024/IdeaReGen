@@ -13,18 +13,20 @@ import {
   Hash,
   SlidersHorizontal,
   Trash2,
+  Square,
   RefreshCw,
   Maximize2,
   Sparkles,
+  AlertCircle,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { clsx } from "clsx";
-import ReactMarkdown from "react-markdown";
 import { useWorkspace } from "../../context/WorkspaceContext";
 import Modal from "../ui/Modal";
 import { toast } from "../ui/Toast";
 import LiteratureCard from "./LiteratureCard";
 import LiteratureModal from "./LiteratureModal";
+import DocumentPreviewModal from "../DocumentPreviewModal";
 import { exportProjectBibtex } from "../../services/api";
 import type { GeneratedDocument, GenerateDocForm, DownloadState } from "../../types";
 
@@ -49,26 +51,26 @@ function GenerateModal({
   onClose: () => void;
   projectId: string;
 }) {
-  const { generateDocument, generationStage, generationLabel } = useWorkspace();
+  const { generateDocument } = useWorkspace();
   const [form, setForm] = useState<GenerateDocForm>({
     docType: "report",
     format: "pdf",
     targetPages: 10,
   });
-  const isRunning = generationStage !== "idle";
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleStart = () => {
-    generateDocument(projectId, form);
+    setIsSubmitting(true);
+    try {
+      generateDocument(projectId, form);
+      onClose();
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
-  // Close once done
-  if (generationStage === "done" && open) {
-    onClose();
-    toast.success("Document generated successfully!");
-  }
-
   return (
-    <Modal open={open} onClose={!isRunning ? onClose : () => {}} title="Generate Document">
+    <Modal open={open} onClose={!isSubmitting ? onClose : () => {}} title="Generate Document">
       <div className="space-y-5">
         {/* Doc type toggle */}
         <div>
@@ -78,7 +80,7 @@ function GenerateModal({
               <button
                 key={t}
                 id={`gen-type-${t}`}
-                onClick={() => !isRunning && setForm((p) => ({ ...p, docType: t, targetPages: t === "ieee" ? 5 : p.targetPages }))}
+                onClick={() => !isSubmitting && setForm((p) => ({ ...p, docType: t, targetPages: t === "ieee" ? 5 : p.targetPages }))}
                 className={clsx(
                   "flex items-center gap-2 px-3 py-2.5 rounded-xl border text-xs font-medium transition-all",
                   form.docType === t
@@ -106,7 +108,7 @@ function GenerateModal({
               min={form.docType === "ieee" ? 4 : 1}
               max={form.docType === "ieee" ? 6 : 25}
               value={form.docType === "ieee" ? 5 : form.targetPages}
-              disabled={form.docType === "ieee" || isRunning}
+              disabled={form.docType === "ieee" || isSubmitting}
               onChange={(e) => setForm((p) => ({ ...p, targetPages: Number(e.target.value) }))}
               className="flex-1 accent-indigo-500 disabled:opacity-40"
             />
@@ -124,7 +126,7 @@ function GenerateModal({
               <button
                 key={f}
                 id={`gen-format-${f}`}
-                onClick={() => !isRunning && setForm((p) => ({ ...p, format: f }))}
+                onClick={() => !isSubmitting && setForm((p) => ({ ...p, format: f }))}
                 className={clsx(
                   "flex items-center justify-center gap-2 px-3 py-2 rounded-xl border text-xs font-medium transition-all",
                   form.format === f
@@ -139,59 +141,205 @@ function GenerateModal({
           </div>
         </div>
 
-        {/* Generation progress */}
-        <AnimatePresence>
-          {isRunning && (
-            <motion.div
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: "auto" }}
-              exit={{ opacity: 0, height: 0 }}
-              className="overflow-hidden"
-            >
-              <div className="flex items-center gap-2.5 p-3 rounded-xl bg-indigo-500/10 border border-indigo-500/20">
-                <Loader2 className="w-4 h-4 text-indigo-400 animate-spin flex-shrink-0" />
-                <AnimatePresence mode="wait">
-                  <motion.span
-                    key={generationLabel}
-                    initial={{ opacity: 0, x: -4 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0, x: 4 }}
-                    className="text-xs text-indigo-300 font-medium"
-                  >
-                    {generationLabel}
-                  </motion.span>
-                </AnimatePresence>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-
         {/* Start button */}
         <button
           id="start-generation-btn"
           onClick={handleStart}
-          disabled={isRunning}
+          disabled={isSubmitting}
           className={clsx(
-            "w-full py-2.5 rounded-xl text-sm font-semibold transition-all",
-            isRunning
+            "w-full py-2.5 rounded-xl text-sm font-semibold transition-all flex items-center justify-center gap-2",
+            isSubmitting
               ? "bg-slate-700 text-slate-500 cursor-not-allowed"
               : "bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg shadow-indigo-500/20"
           )}
         >
-          {isRunning ? "Generating…" : "Start Generation"}
+          {isSubmitting ? (
+            <>
+              <Loader2 className="w-4 h-4 animate-spin" />
+              <span>Starting…</span>
+            </>
+          ) : (
+            <span>Start Generation</span>
+          )}
         </button>
       </div>
     </Modal>
   );
 }
 
-// ─── Document card ────────────────────────────────────────────────────────────
+// ─── Document Cards ───────────────────────────────────────────────────────────
 
-function DocCard({ doc }: { doc: GeneratedDocument }) {
+function GeneratingDocCard({ doc }: { doc: GeneratedDocument }) {
+  const { stopDocument } = useWorkspace();
+  const [isStopping, setIsStopping] = useState(false);
+
+  const percent = doc.progressPercent ?? 0;
+  const sectionText =
+    doc.currentSection || "Synthesizing literature & drafting sections...";
+
+  const handleStop = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (isStopping) return;
+    setIsStopping(true);
+    try {
+      await stopDocument(doc.id);
+    } finally {
+      setIsStopping(false);
+    }
+  };
+
+  return (
+    <motion.div
+      layout
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, scale: 0.96 }}
+      className="p-4 rounded-xl bg-slate-800/90 border border-amber-500/30 shadow-lg shadow-amber-500/5 relative overflow-hidden"
+    >
+      {/* Subtle pulsing glow */}
+      <div className="absolute inset-0 bg-gradient-to-r from-amber-500/5 via-indigo-500/5 to-transparent animate-pulse pointer-events-none" />
+
+      {/* Title + badge */}
+      <div className="flex items-start justify-between gap-2 mb-2 relative z-10">
+        <p className="text-xs font-semibold text-slate-100 leading-tight flex-1">
+          {doc.title}
+        </p>
+        <span
+          className={clsx(
+            "flex-shrink-0 px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider",
+            doc.docType === "ieee"
+              ? "bg-violet-500/20 text-violet-300 border border-violet-500/30"
+              : "bg-sky-500/20 text-sky-300 border border-sky-500/30"
+          )}
+        >
+          {doc.docType === "ieee" ? "Paper" : "Report"}
+        </span>
+      </div>
+
+      {/* Status banner with spinner */}
+      <div className="flex items-center justify-between gap-2 mb-2 relative z-10">
+        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-medium bg-amber-500/10 text-amber-300 border border-amber-500/20 animate-pulse">
+          <Loader2 className="w-3 h-3 animate-spin text-amber-400" />
+          <span>Generating deliverable...</span>
+        </span>
+        {percent > 0 && (
+          <span className="text-[10px] font-mono font-medium text-amber-400">
+            {percent}%
+          </span>
+        )}
+      </div>
+
+      {/* Progress Bar */}
+      <div className="w-full bg-slate-950/70 rounded-full h-1.5 mb-2.5 overflow-hidden border border-slate-700/50 relative z-10">
+        <motion.div
+          className="bg-gradient-to-r from-amber-400 to-indigo-500 h-1.5 rounded-full transition-all duration-300"
+          initial={{ width: "8%" }}
+          animate={{ width: `${Math.max(8, percent)}%` }}
+        />
+      </div>
+
+      {/* Current step / section */}
+      <div className="text-[11px] text-slate-300 leading-snug font-medium mb-3 relative z-10 flex items-start gap-1.5">
+        <Sparkles className="w-3.5 h-3.5 text-amber-400 flex-shrink-0 mt-0.5" />
+        <span className="line-clamp-2">{sectionText}</span>
+      </div>
+
+      {/* Metadata / Explanatory footer with Stop & Discard button */}
+      <div className="flex items-center justify-between text-[10px] text-slate-400 pt-2.5 border-t border-slate-700/50 relative z-10">
+        <span className="flex items-center gap-1">
+          <Hash className="w-3 h-3" />
+          {doc.pageCount} target pages · .{doc.format.toUpperCase()}
+        </span>
+        <button
+          type="button"
+          onClick={handleStop}
+          disabled={isStopping}
+          className="flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-medium bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 transition-all disabled:opacity-50"
+          title="Stop generation and remove unfinished files"
+        >
+          {isStopping ? (
+            <>
+              <Loader2 className="w-2.5 h-2.5 animate-spin" /> Stopping...
+            </>
+          ) : (
+            <>
+              <Square className="w-2.5 h-2.5 fill-current" /> Stop & Discard
+            </>
+          )}
+        </button>
+      </div>
+    </motion.div>
+  );
+}
+
+function FailedDocCard({ doc }: { doc: GeneratedDocument }) {
+  const { deleteDocument } = useWorkspace();
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  const handleDelete = async () => {
+    if (isDeleting) return;
+    setIsDeleting(true);
+    try {
+      await deleteDocument(doc.id);
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  return (
+    <motion.div
+      layout
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, scale: 0.96 }}
+      className={clsx(
+        "p-3.5 rounded-xl bg-slate-800/60 border border-rose-500/30",
+        isDeleting && "opacity-50 pointer-events-none"
+      )}
+    >
+      <div className="flex items-start justify-between gap-2 mb-2">
+        <p className="text-xs font-semibold text-slate-200 leading-tight flex-1">{doc.title}</p>
+        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-medium bg-rose-500/10 text-rose-400 border border-rose-500/20">
+          <AlertCircle className="w-2.5 h-2.5" /> Failed
+        </span>
+      </div>
+      <p className="text-[11px] text-rose-300/80 mb-2">
+        Generation encountered an error. Please check backend logs or try again.
+      </p>
+      <div className="flex items-center justify-end">
+        <button
+          onClick={handleDelete}
+          disabled={isDeleting}
+          className="text-[10px] text-rose-400 hover:text-rose-300 flex items-center gap-1 font-medium disabled:opacity-50"
+        >
+          {isDeleting ? (
+            <>
+              <Loader2 className="w-3 h-3 animate-spin" /> Deleting…
+            </>
+          ) : (
+            <>
+              <Trash2 className="w-3 h-3" /> Remove
+            </>
+          )}
+        </button>
+      </div>
+    </motion.div>
+  );
+}
+
+function DocCard({ doc, projectId }: { doc: GeneratedDocument; projectId: string }) {
   const { downloadDocument, deleteDocument } = useWorkspace();
   const [pdfState, setPdfState] = useState<DownloadState>("idle");
   const [docxState, setDocxState] = useState<DownloadState>("idle");
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  if (doc.status === "generating" || doc.status === "compiling") {
+    return <GeneratingDocCard doc={doc} />;
+  }
+  if (doc.status === "failed") {
+    return <FailedDocCard doc={doc} />;
+  }
 
   const handleDownload = useCallback(
     async (format: "pdf" | "docx") => {
@@ -206,6 +354,16 @@ function DocCard({ doc }: { doc: GeneratedDocument }) {
     [doc, downloadDocument, pdfState, docxState]
   );
 
+  const handleDelete = async () => {
+    if (isDeleting) return;
+    setIsDeleting(true);
+    try {
+      await deleteDocument(doc.id);
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
   return (
     <>
       <motion.div
@@ -213,7 +371,10 @@ function DocCard({ doc }: { doc: GeneratedDocument }) {
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.96 }}
-        className="p-3.5 rounded-xl bg-slate-800/60 border border-slate-700/60 hover:border-slate-600 transition-colors"
+        className={clsx(
+          "p-3.5 rounded-xl bg-slate-800/60 border border-slate-700/60 hover:border-slate-600 transition-colors",
+          isDeleting && "opacity-50 pointer-events-none"
+        )}
       >
         {/* Title + badge */}
         <div className="flex items-start justify-between gap-2 mb-2">
@@ -271,53 +432,22 @@ function DocCard({ doc }: { doc: GeneratedDocument }) {
           {/* Delete Document */}
           <button
             id={`delete-doc-${doc.id}`}
-            onClick={() => deleteDocument(doc.id)}
+            onClick={handleDelete}
+            disabled={isDeleting}
             title="Delete document"
-            className="p-1.5 ml-auto rounded-lg text-slate-500 hover:text-red-400 hover:bg-red-500/10 transition-colors"
+            className="p-1.5 ml-auto rounded-lg text-slate-500 hover:text-red-400 hover:bg-red-500/10 transition-colors disabled:opacity-50"
           >
-            <Trash2 className="w-3.5 h-3.5" />
+            {isDeleting ? <Loader2 className="w-3.5 h-3.5 animate-spin text-rose-400" /> : <Trash2 className="w-3.5 h-3.5" />}
           </button>
         </div>
       </motion.div>
 
-      {/* Preview modal */}
-      <Modal open={previewOpen} onClose={() => setPreviewOpen(false)} title={doc.title} maxWidth="max-w-2xl">
-        <div className="max-h-[60vh] overflow-y-auto">
-          {doc.previewContent ? (
-            <div className="prose prose-sm prose-invert max-w-none">
-              <ReactMarkdown>{doc.previewContent}</ReactMarkdown>
-            </div>
-          ) : (
-            <p className="text-slate-500 text-sm">No preview available.</p>
-          )}
-        </div>
-        <div className="flex items-center gap-2 mt-4 pt-4 border-t border-slate-800">
-          <button
-            id={`modal-dl-pdf-${doc.id}`}
-            onClick={() => { setPreviewOpen(false); handleDownload("pdf"); }}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs font-medium hover:bg-rose-500/20 transition-colors"
-          >
-            <Download className="w-3.5 h-3.5" /> Download as PDF
-          </button>
-          <button
-            id={`modal-dl-docx-${doc.id}`}
-            onClick={() => { setPreviewOpen(false); handleDownload("docx"); }}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-sky-500/10 border border-sky-500/30 text-sky-400 text-xs font-medium hover:bg-sky-500/20 transition-colors"
-          >
-            <Download className="w-3.5 h-3.5" /> Download as Word
-          </button>
-          <button
-            id={`modal-delete-doc-${doc.id}`}
-            onClick={() => {
-              setPreviewOpen(false);
-              deleteDocument(doc.id);
-            }}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-red-500/10 border border-red-500/30 text-red-400 text-xs font-medium hover:bg-red-500/20 transition-colors ml-auto"
-          >
-            <Trash2 className="w-3.5 h-3.5" /> Delete
-          </button>
-        </div>
-      </Modal>
+      {/* Actual Generated Document Preview Modal */}
+      <DocumentPreviewModal
+        doc={previewOpen ? doc : null}
+        projectId={projectId || doc.projectId || doc.project_id || ""}
+        onClose={() => setPreviewOpen(false)}
+      />
     </>
   );
 }
@@ -566,7 +696,7 @@ export default function RightPanel({ projectId }: { projectId: string }) {
                 </button>
               </motion.div>
             ) : (
-              projectDocs.map((doc) => <DocCard key={doc.id} doc={doc} />)
+              projectDocs.map((doc) => <DocCard key={doc.id} doc={doc} projectId={projectId} />)
             )}
           </AnimatePresence>
         ) : (

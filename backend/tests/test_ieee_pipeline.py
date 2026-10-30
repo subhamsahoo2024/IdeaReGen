@@ -275,7 +275,7 @@ class TestIEEEPipeline(unittest.TestCase):
     def test_09_run_ieee_pipeline_e2e(self):
         """Executes full end-to-end run_ieee_pipeline execution and asserts outputs."""
         backend_mode = os.getenv("LLM_BACKEND", "cloud")
-        print(f"\n[INFO] Running IEEE Paper E2E Pipeline with LLM_BACKEND='{backend_mode}'")
+        print(f"\n[INFO] Running IEEE format Paper E2E Pipeline with LLM_BACKEND='{backend_mode}'")
 
         test_pages = max(2, int(os.getenv("TEST_PAGE_COUNT", "2")))
         # Use concise custom sections for fast live execution on CPU

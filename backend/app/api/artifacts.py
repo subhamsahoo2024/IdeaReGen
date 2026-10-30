@@ -98,8 +98,8 @@ async def process_artifact_task(
 
     try:
         if file_type == "image":
-            # 1. State: parsing
-            await _update_artifact_status(artifact_id, "parsing")
+            # 1. State: analyzing (diagram parsing)
+            await _update_artifact_status(artifact_id, "analyzing")
             vision_summary = ""
             chunks = []
             try:
@@ -308,14 +308,15 @@ async def upload_artifact(
     else:
         file_type = detect_file_type(safe_name)
 
-    # Create DB record with status='indexing'
+    # Create DB record with status='analyzing' for diagrams or 'indexing' for documents
+    initial_status = "analyzing" if file_type == "image" else "indexing"
     artifact = ProjectArtifact(
         project_id=project_id,
         file_name=safe_name,
         file_type=file_type,
         file_path=str(dest_path),
         file_size=human_size,
-        status="indexing",
+        status=initial_status,
         summary=None,
     )
     db.add(artifact)

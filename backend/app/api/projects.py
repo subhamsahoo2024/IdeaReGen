@@ -229,17 +229,28 @@ async def delete_project(
             detail=f"Project with ID '{id}' not found",
         )
 
-    # Delete from DB (cascading children)
+    # 1. Cancel running document generation tasks and clean in-memory progress
+    try:
+        from app.api.documents import stop_project_generating_documents, _DOCUMENT_PROGRESS
+        await stop_project_generating_documents(id)
+        stmt_docs = select(GeneratedDocument.id).where(GeneratedDocument.project_id == id)
+        doc_ids = (await db.scalars(stmt_docs)).all()
+        for doc_id in doc_ids:
+            _DOCUMENT_PROGRESS.pop(doc_id, None)
+    except Exception as exc:
+        logger.warning(f"Failed to cancel active generation tasks on project delete: {exc}")
+
+    # 2. Delete from DB (cascading children: chat_messages, artifacts, documents, references)
     await db.delete(project)
     await db.commit()
 
-    # Safely wipe project storage from disk
+    # 3. Safely wipe project storage from disk
     try:
         delete_project_storage(id)
     except Exception as exc:
         pass
 
-    # Wipe ChromaDB vector collection
+    # 4. Wipe ChromaDB vector collection and SQLite parent store chunks
     try:
         delete_project_collection(id)
     except Exception as exc:

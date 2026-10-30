@@ -249,6 +249,56 @@ export async function generateDocument(
 }
 
 /**
+ * Fetches real-time generation progress status for an active document.
+ */
+export async function getDocumentStatus(
+  projectId: string,
+  docId: string
+): Promise<{
+  document_id: string;
+  status: "generating" | "compiling" | "ready" | "failed" | string;
+  current_section?: string;
+  progress_percent?: number;
+  error?: string | null;
+}> {
+  return request<any>(
+    `/api/projects/${encodeURIComponent(projectId)}/documents/${encodeURIComponent(docId)}/status`
+  );
+}
+
+/**
+ * Fetches all generated documents for a project.
+ */
+export async function getDocuments(projectId: string): Promise<any[]> {
+  return request<any[]>(`/api/projects/${encodeURIComponent(projectId)}/documents`);
+}
+
+/**
+ * Retrieves preview details including inline viewer file URL and actual markdown content for a generated document.
+ */
+export async function getDocumentPreview(
+  projectId: string,
+  docId: string
+): Promise<{
+  id: string;
+  project_id: string;
+  title: string;
+  doc_type: string;
+  format: string;
+  page_count: number;
+  status: string;
+  file_url: string;
+  pdf_url?: string;
+  content: string;
+  has_pdf: boolean;
+  created_at?: string;
+}> {
+  return request<any>(
+    `/api/projects/${encodeURIComponent(projectId)}/documents/${encodeURIComponent(docId)}/preview`
+  );
+}
+
+/**
  * Returns the direct URL for downloading a generated document with optional format override.
  */
 export function getDownloadUrl(projectId: string, docId: string, format?: "pdf" | "docx" | "tex" | "md"): string {
@@ -267,6 +317,21 @@ export async function deleteDocument(
     `/api/projects/${encodeURIComponent(projectId)}/documents/${encodeURIComponent(docId)}`,
     {
       method: "DELETE",
+    }
+  );
+}
+
+/**
+ * Stops an in-progress document generation and purges all partial files and database records.
+ */
+export async function stopDocument(
+  projectId: string,
+  docId: string
+): Promise<{ status: string; id: string; title?: string; message: string }> {
+  return request<{ status: string; id: string; title?: string; message: string }>(
+    `/api/projects/${encodeURIComponent(projectId)}/documents/${encodeURIComponent(docId)}/stop`,
+    {
+      method: "POST",
     }
   );
 }

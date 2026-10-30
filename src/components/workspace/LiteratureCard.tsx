@@ -11,6 +11,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { clsx } from "clsx";
 import type { LiteratureReference } from "../../types";
 import { toast } from "../ui/Toast";
+import { openInDefaultBrowser } from "../../services/opener";
 
 interface LiteratureCardProps {
   paper: LiteratureReference;
@@ -49,12 +50,7 @@ export default function LiteratureCard({ paper, className, onDelete, onRequestDe
   };
 
   const handleOpenUrl = (url: string) => {
-    try {
-      window.open(url, "_blank", "noopener,noreferrer");
-    } catch {
-      // Fallback
-      window.location.href = url;
-    }
+    openInDefaultBrowser(url);
   };
 
   const handleDelete = (e: React.MouseEvent) => {

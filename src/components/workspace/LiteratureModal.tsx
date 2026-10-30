@@ -113,9 +113,8 @@ export default function LiteratureModal({
     try {
       await onSearchDb(q);
       setDbSearchQuery("");
-      toast.success("Literature search complete! Updated references.");
-    } catch (err: any) {
-      toast.error(`Search failed: ${err.message || err}`);
+    } catch {
+      // Error is handled in WorkspaceContext
     } finally {
       setIsSearchingDb(false);
     }
@@ -127,8 +126,8 @@ export default function LiteratureModal({
       setIsDeleting(true);
       await onDeletePaper(paperToDelete.id);
       setPaperToDelete(null);
-    } catch (err: any) {
-      toast.error(`Delete failed: ${err.message || err}`);
+    } catch {
+      // Error is handled in WorkspaceContext
     } finally {
       setIsDeleting(false);
     }
@@ -140,8 +139,8 @@ export default function LiteratureModal({
       setIsDeleting(true);
       await onClearAll();
       setShowClearConfirm(false);
-    } catch (err: any) {
-      toast.error(`Clear failed: ${err.message || err}`);
+    } catch {
+      // Error is handled in WorkspaceContext
     } finally {
       setIsDeleting(false);
     }

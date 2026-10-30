@@ -9,6 +9,8 @@ IntentType = Literal[
     "context_qa",
     "methodology_guidance",
     "literature_review",
+    "document_generation",
+    "stop_document_generation",
     "general",
 ]
 

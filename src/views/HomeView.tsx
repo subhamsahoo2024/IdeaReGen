@@ -12,6 +12,7 @@ import {
   Tag,
   ArrowRight,
   SlidersHorizontal,
+  Loader2,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { clsx } from "clsx";
@@ -65,15 +66,21 @@ const PRESET_TAGS = [
 function ProjectCard({ project }: { project: Project }) {
   const { selectProject, deleteProject } = useWorkspace();
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
 
-  const handleDelete = (e: React.MouseEvent) => {
+  const handleDelete = async (e: React.MouseEvent) => {
     e.stopPropagation();
     if (!confirmDelete) {
       setConfirmDelete(true);
       return;
     }
-    deleteProject(project.id);
-    toast.success(`"${project.title}" deleted`);
+    if (isDeleting) return;
+    setIsDeleting(true);
+    try {
+      await deleteProject(project.id);
+    } finally {
+      setIsDeleting(false);
+    }
   };
 
   return (
@@ -83,8 +90,11 @@ function ProjectCard({ project }: { project: Project }) {
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, scale: 0.95 }}
       transition={{ duration: 0.22 }}
-      onClick={() => selectProject(project.id)}
-      className="group relative flex flex-col justify-between p-5 rounded-2xl bg-slate-900 border border-slate-800/80 hover:border-indigo-500/50 hover:bg-slate-800/60 cursor-pointer transition-all duration-200 hover:shadow-xl hover:shadow-indigo-500/5 min-h-[220px]"
+      onClick={() => !isDeleting && selectProject(project.id)}
+      className={clsx(
+        "group relative flex flex-col justify-between p-5 rounded-2xl bg-slate-900 border border-slate-800/80 hover:border-indigo-500/50 hover:bg-slate-800/60 cursor-pointer transition-all duration-200 hover:shadow-xl hover:shadow-indigo-500/5 min-h-[220px]",
+        isDeleting && "opacity-50 pointer-events-none"
+      )}
     >
       <div>
         {/* Type badge + Delete button */}
@@ -108,17 +118,29 @@ function ProjectCard({ project }: { project: Project }) {
           <button
             id={`delete-project-${project.id}`}
             onClick={handleDelete}
-            onBlur={() => setConfirmDelete(false)}
+            disabled={isDeleting}
+            onBlur={() => !isDeleting && setConfirmDelete(false)}
             title={confirmDelete ? "Click again to confirm" : "Delete project"}
             className={clsx(
-              "flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-medium transition-all opacity-0 group-hover:opacity-100",
-              confirmDelete
+              "flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-medium transition-all",
+              isDeleting
                 ? "bg-rose-500/20 text-rose-300 border border-rose-500/40 opacity-100"
-                : "text-slate-500 hover:text-rose-400 hover:bg-rose-500/10"
+                : confirmDelete
+                ? "bg-rose-500/20 text-rose-300 border border-rose-500/40 opacity-100"
+                : "text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 opacity-0 group-hover:opacity-100"
             )}
           >
-            <Trash2 className="w-3 h-3" />
-            {confirmDelete ? "Confirm?" : ""}
+            {isDeleting ? (
+              <>
+                <Loader2 className="w-3 h-3 animate-spin text-rose-400" />
+                <span>Deleting…</span>
+              </>
+            ) : (
+              <>
+                <Trash2 className="w-3 h-3" />
+                {confirmDelete ? "Confirm?" : ""}
+              </>
+            )}
           </button>
         </div>
 
@@ -193,6 +215,7 @@ function CreateProjectModal({ open, onClose }: { open: boolean; onClose: () => v
   const [description, setDescription] = useState("");
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [customTagInput, setCustomTagInput] = useState("");
+  const [isCreating, setIsCreating] = useState(false);
 
   const togglePresetTag = (tag: string) => {
     setSelectedTags((prev) =>
@@ -215,23 +238,28 @@ function CreateProjectModal({ open, onClose }: { open: boolean; onClose: () => v
     setSelectedTags((prev) => prev.filter((t) => t !== tag));
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim()) return;
+    if (!title.trim() || isCreating) return;
 
-    createProject({
-      title: title.trim(),
-      targetType,
-      description: description.trim(),
-      tags: selectedTags,
-    });
+    setIsCreating(true);
+    try {
+      await createProject({
+        title: title.trim(),
+        targetType,
+        description: description.trim(),
+        tags: selectedTags,
+      });
 
-    toast.success(`Project "${title.trim()}" created!`);
-    onClose();
-    setTitle("");
-    setDescription("");
-    setSelectedTags([]);
-    setCustomTagInput("");
+      toast.success(`Project "${title.trim()}" created!`);
+      onClose();
+      setTitle("");
+      setDescription("");
+      setSelectedTags([]);
+      setCustomTagInput("");
+    } finally {
+      setIsCreating(false);
+    }
   };
 
   return (
@@ -395,16 +423,25 @@ function CreateProjectModal({ open, onClose }: { open: boolean; onClose: () => v
           <button
             id="create-project-submit-btn"
             type="submit"
-            disabled={!title.trim()}
+            disabled={!title.trim() || isCreating}
             className={clsx(
               "px-5 py-2 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 shadow-lg",
-              title.trim()
+              title.trim() && !isCreating
                 ? "bg-indigo-600 hover:bg-indigo-500 text-white shadow-indigo-500/25 cursor-pointer"
                 : "bg-slate-800 text-slate-500 border border-slate-700/60 cursor-not-allowed"
             )}
           >
-            <Plus className="w-3.5 h-3.5" />
-            Create Project
+            {isCreating ? (
+              <>
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <span>Creating workspace…</span>
+              </>
+            ) : (
+              <>
+                <Plus className="w-3.5 h-3.5" />
+                <span>Create Project</span>
+              </>
+            )}
           </button>
         </div>
       </form>
@@ -491,7 +528,7 @@ export default function HomeView() {
             ) : (
               <WifiOff className="w-3.5 h-3.5 text-slate-500" />
             )}
-            <span>{isBackendOnline ? "FastAPI Connected" : "Online"}</span>
+            <span>{isBackendOnline ? "Online" : "Offline"}</span>
           </div>
 
           {/* "+ Create New Project" Primary Button */}

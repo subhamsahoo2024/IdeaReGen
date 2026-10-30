@@ -16,7 +16,6 @@ import LeftPanel from "../components/workspace/LeftPanel";
 import CenterPanel from "../components/workspace/CenterPanel";
 import RightPanel from "../components/workspace/RightPanel";
 import LiteratureModal from "../components/workspace/LiteratureModal";
-import { toast } from "../components/ui/Toast";
 
 /*
  * ═══════════════════════════════════════════════════════════════════════════
@@ -104,7 +103,6 @@ export default function WorkspaceView() {
     const trimmed = editTitleValue.trim();
     if (trimmed && trimmed !== activeProject.title) {
       renameProject(activeProject.id, trimmed);
-      toast.success("Project title updated");
     }
     setIsEditingTitle(false);
   };

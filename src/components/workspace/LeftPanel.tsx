@@ -58,6 +58,7 @@ export default function LeftPanel({ projectId }: { projectId: string }) {
   const project = projects.find((p) => p.id === projectId);
   const [search, setSearch] = useState("");
   const [isDragging, setIsDragging] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [preview, setPreview] = useState<Artifact | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -85,7 +86,6 @@ export default function LeftPanel({ projectId }: { projectId: string }) {
     }
     if (valid.length > 0) {
       uploadArtifacts(projectId, valid);
-      toast.success(`${valid.length} file${valid.length > 1 ? "s" : ""} uploaded`);
     }
   };
 
@@ -95,9 +95,14 @@ export default function LeftPanel({ projectId }: { projectId: string }) {
     processFiles(Array.from(e.dataTransfer.files));
   };
 
-  const handleDelete = (id: string) => {
-    deleteArtifact(id);
-    toast.success("File removed");
+  const handleDelete = async (id: string) => {
+    if (deletingId) return;
+    setDeletingId(id);
+    try {
+      await deleteArtifact(id);
+    } finally {
+      setDeletingId(null);
+    }
   };
 
   return (
@@ -201,7 +206,10 @@ export default function LeftPanel({ projectId }: { projectId: string }) {
                 animate={{ opacity: 1, x: 0 }}
                 exit={{ opacity: 0, x: -8 }}
                 transition={{ duration: 0.16 }}
-                className="flex items-center gap-2 px-2 py-2 rounded-lg hover:bg-slate-800 group"
+                className={clsx(
+                  "flex items-center gap-2 px-2 py-2 rounded-lg hover:bg-slate-800 group transition-colors",
+                  deletingId === artifact.id && "opacity-50 pointer-events-none"
+                )}
               >
                 <ArtifactIcon type={artifact.fileType} fileName={artifact.fileName} />
                 <div className="flex-1 min-w-0">
@@ -209,7 +217,15 @@ export default function LeftPanel({ projectId }: { projectId: string }) {
                     <p className="text-xs font-medium text-slate-300 truncate">
                       {artifact.fileName}
                     </p>
-                    {artifact.status === "indexing" ? (
+                    {deletingId === artifact.id ? (
+                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-medium bg-rose-500/10 text-rose-400 border border-rose-500/20 animate-pulse flex-shrink-0">
+                        <Loader2 className="w-2.5 h-2.5 animate-spin" />
+                        Deleting…
+                      </span>
+                    ) : artifact.status === "indexing" ||
+                    artifact.status === "parsing" ||
+                    artifact.status === "analyzing" ||
+                    (artifact.status !== "ready" && artifact.status !== "failed") ? (
                       <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-medium bg-amber-500/10 text-amber-300 border border-amber-500/20 animate-pulse flex-shrink-0">
                         <Loader2 className="w-2.5 h-2.5 animate-spin" />
                         Analyzing…
@@ -243,10 +259,15 @@ export default function LeftPanel({ projectId }: { projectId: string }) {
                   <button
                     id={`delete-artifact-${artifact.id}`}
                     onClick={() => handleDelete(artifact.id)}
+                    disabled={deletingId === artifact.id}
                     title="Delete file"
-                    className="p-1 rounded text-slate-500 hover:text-red-400 hover:bg-red-500/10 transition-colors"
+                    className="p-1 rounded text-slate-500 hover:text-red-400 hover:bg-red-500/10 transition-colors disabled:opacity-50"
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
+                    {deletingId === artifact.id ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin text-rose-400" />
+                    ) : (
+                      <Trash2 className="w-3.5 h-3.5" />
+                    )}
                   </button>
                 </div>
               </motion.div>

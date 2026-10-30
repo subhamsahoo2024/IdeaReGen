@@ -27,12 +27,12 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 test_output/
+
 # Local vector database
 backend/chroma_db/
 
 /workspace/
 backend/data/*.db
-AGENTS.md
 
 # Editor directories and files
 .vscode/*

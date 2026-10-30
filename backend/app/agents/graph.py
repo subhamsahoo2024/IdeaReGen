@@ -17,12 +17,14 @@ from app.agents.model_provider import (
 from app.agents.nodes import (
     academic_retrieval_node,
     agent_reasoning_node,
+    document_generation_node,
     literature_query_node,
     novelty_benchmarking_node,
     response_node,
     retrieval_node,
     route_after_agent,
     router_node,
+    stop_document_generation_node,
     tool_node,
 )
 from app.agents.prompts import build_mentor_messages
@@ -53,11 +55,16 @@ def _extract_chunk_text(chunk) -> str:
 def route_after_retrieval(state: AgentState) -> str:
     """
     Routes to dedicated Phase 4 literature review & novelty benchmarking pipeline
-    if intent is 'literature_review'; otherwise routes to standard agent_reasoning.
+    if intent is 'literature_review'; to document generation if 'document_generation';
+    otherwise routes to standard agent_reasoning.
     """
     intent = state.get("intent", "general")
     if intent == "literature_review":
         return "literature_query"
+    if intent == "document_generation":
+        return "document_generation"
+    if intent == "stop_document_generation":
+        return "stop_document_generation"
     return "agent_reasoning"
 
 
@@ -89,6 +96,8 @@ def create_agent_graph():
     workflow.add_node("literature_query", literature_query_node)
     workflow.add_node("academic_retrieval", academic_retrieval_node)
     workflow.add_node("novelty_benchmarking", novelty_benchmarking_node)
+    workflow.add_node("document_generation", document_generation_node)
+    workflow.add_node("stop_document_generation", stop_document_generation_node)
     workflow.add_node("agent_reasoning", agent_reasoning_node)
     workflow.add_node("tool_node", tool_node)
     workflow.add_node("response_node", response_node)
@@ -103,9 +112,15 @@ def create_agent_graph():
         route_after_retrieval,
         {
             "literature_query": "literature_query",
+            "document_generation": "document_generation",
+            "stop_document_generation": "stop_document_generation",
             "agent_reasoning": "agent_reasoning",
         },
     )
+
+    # Document Generation Edge
+    workflow.add_edge("document_generation", "response_node")
+    workflow.add_edge("stop_document_generation", "response_node")
 
     # Phase 4 Literature Review & Novelty Benchmarking Pipeline
     workflow.add_edge("literature_query", "academic_retrieval")
@@ -195,6 +210,15 @@ async def run_agent_stream(
         final_state = await agent_graph.ainvoke(initial_state)
     except Exception as graph_err:
         logger.error(f"Agent workflow graph execution error: {graph_err}. Proceeding with prompt assembly...")
+
+    # If a direct response was prepared (e.g. prompt-driven document generation)
+    direct_response = final_state.get("direct_response")
+    if direct_response:
+        words = direct_response.split(" ")
+        for i, w in enumerate(words):
+            yield w + (" " if i < len(words) - 1 else "")
+            await asyncio.sleep(0.015)
+        return
 
     assembled_messages = final_state.get("assembled_messages")
     if not assembled_messages:

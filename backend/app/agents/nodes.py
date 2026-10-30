@@ -40,6 +40,8 @@ VALID_INTENTS = {
     "ideation",
     "methodology_guidance",
     "literature_review",
+    "document_generation",
+    "stop_document_generation",
     "general",
 }
 
@@ -49,6 +51,25 @@ def _heuristic_classify_intent(query: str) -> IntentType:
     Fast rule-based intent classifier as an instant heuristic or fallback.
     """
     q = query.lower().strip()
+
+    # Stop / cancel document generation patterns (check before document generation!)
+    stop_gen_patterns = [
+        r"\b(stop|cancel|abort|halt|terminate|kill)\b.*?\b(generation|generating|report|paper|manuscript|document|deliverable|drafting|synthesis)\b",
+        r"\b(stop generation|cancel generation|abort generation|halt generation|stop document|cancel document|stop paper|cancel paper)\b",
+    ]
+    for pattern in stop_gen_patterns:
+        if re.search(pattern, q):
+            return "stop_document_generation"
+
+    # Document generation patterns
+    doc_gen_patterns = [
+        r"\b(generate|create|build|draft|synthesize|compile|write|make)\b.*?\b(report|paper|manuscript|deliverable|ieee|document)\b",
+        r"\b(document generation|generate document|generate report|generate paper|generate research paper)\b",
+        r"\b(draft paper|draft report|write paper|write report|create document)\b",
+    ]
+    for pattern in doc_gen_patterns:
+        if re.search(pattern, q):
+            return "document_generation"
 
     # Literature review patterns
     lit_patterns = [
@@ -696,7 +717,159 @@ async def novelty_benchmarking_node(state: AgentState) -> Dict[str, Any]:
     }
 
 
+async def document_generation_node(state: AgentState) -> Dict[str, Any]:
+    """
+    Handles autonomous document generation triggered via chat copilot prompts.
+    Parses document type, format, length, creates GeneratedDocument, spawns
+    run_document_generation_worker in the background, and prepares direct assistant feedback.
+    """
+    import asyncio
+    import uuid
+    import time
+    from app.core.storage import ensure_project_storage, sanitize_filename, safe_resolve_path
+    from app.db.database import async_session_factory
+    from app.db.models import GeneratedDocument, Project
+    from app.api.documents import _DOCUMENT_PROGRESS, run_document_generation_worker
+
+    project_id = state.get("project_id", "")
+    query = (state.get("current_query") or "").strip()
+    q = query.lower()
+
+    # Determine doc_type
+    doc_type = "report"
+    if any(k in q for k in ["ieee", "research paper", "paper", "conference paper", "journal"]):
+        doc_type = "ieee"
+    elif "report" in q:
+        doc_type = "report"
+    else:
+        if project_id:
+            try:
+                async with async_session_factory() as session:
+                    p = await session.get(Project, project_id)
+                    if p and p.target_type == "ieee":
+                        doc_type = "ieee"
+            except Exception:
+                pass
+
+    # Determine format
+    doc_format = "pdf"
+    if "docx" in q or "word" in q:
+        doc_format = "docx"
+
+    # Determine target page count
+    page_count = 6
+    page_match = re.search(r"(\d+)[\s\-_]*(?:page|pages|pg|pgs)", q)
+    if page_match:
+        try:
+            page_count = max(2, min(20, int(page_match.group(1))))
+        except Exception:
+            page_count = 6
+
+    # Determine title
+    title_match = re.search(r"['\"]([^'\"]+)['\"]", query)
+    if title_match:
+        base_title = title_match.group(1).strip()
+    else:
+        prefix = "Research_Paper" if doc_type == "ieee" else "Project_Report"
+        base_title = f"{prefix}_{int(time.time())}"
+
+    safe_title = sanitize_filename(base_title)
+    doc_id = str(uuid.uuid4())
+
+    _, output_dir = ensure_project_storage(project_id)
+    filename = f"{safe_title}.{doc_format}"
+    file_path = safe_resolve_path(output_dir, filename)
+
+    # Insert initial record into SQLite
+    try:
+        async with async_session_factory() as session:
+            new_doc = GeneratedDocument(
+                id=doc_id,
+                project_id=project_id,
+                title=safe_title,
+                doc_type=doc_type,
+                format=doc_format,
+                page_count=page_count,
+                file_path=str(file_path),
+                status="generating",
+            )
+            session.add(new_doc)
+            await session.commit()
+    except Exception as exc:
+        logger.error(f"Failed to persist initial GeneratedDocument: {exc}")
+
+    # Set in-memory tracker
+    _DOCUMENT_PROGRESS[doc_id] = {
+        "document_id": doc_id,
+        "status": "generating",
+        "current_section": "Queued from Copilot consultation...",
+        "progress_percent": 5,
+        "error": None,
+    }
+
+    # Dispatch background worker
+    asyncio.create_task(
+        run_document_generation_worker(
+            project_id=project_id,
+            doc_id=doc_id,
+            doc_type=doc_type,
+            doc_format=doc_format,
+            page_count=page_count,
+            safe_title=safe_title,
+            output_file_path=file_path,
+        )
+    )
+
+    doc_label = "Two-Column IEEE Research Paper" if doc_type == "ieee" else "Comprehensive Project Report"
+    direct_msg = (
+        f"🚀 **Autonomous Document Generation Initiated!**\n\n"
+        f"I have triggered the complete synthesis pipeline for your project deliverable:\n\n"
+        f"- **Title:** `{safe_title.replace('_', ' ')}`\n"
+        f"- **Document Type:** {doc_label}\n"
+        f"- **Format:** {doc_format.upper()} (with companion DOCX, LaTeX & BibTeX)\n"
+        f"- **Target Length:** ~{page_count} pages\n\n"
+        f"The drafting worker is now running in the background. You can observe the real-time section drafting and compilation progress directly in the **Right Panel**. Once compilation is complete, you can preview the document or download it immediately!"
+    )
+
+    return {
+        "intent": "document_generation",
+        "direct_response": direct_msg,
+    }
+
+
+async def stop_document_generation_node(state: AgentState) -> Dict[str, Any]:
+    """
+    Halts active document generation for the project, wipes incomplete files,
+    purges the database record, and provides an immediate confirmation in chat.
+    """
+    project_id = state.get("project_id", "")
+    from app.api.documents import stop_project_generating_documents
+
+    stopped_titles = await stop_project_generating_documents(project_id)
+    if stopped_titles:
+        titles_str = ", ".join([f"**'{t}'**" for t in stopped_titles])
+        msg = (
+            f"🛑 **Document Generation Stopped**\n\n"
+            f"Active generation for {titles_str} was immediately halted.\n\n"
+            f"- **Storage Preserved**: All unfinished deliverable files (.pdf, .docx, .tex, .md) and temporary logs were deleted.\n"
+            f"- **Database Updated**: In-progress generation records and cache states were removed.\n\n"
+            f"You can start a new generation from the Right Panel or simply ask me whenever you are ready!"
+        )
+    else:
+        msg = "ℹ️ No active document or paper generation is currently running for this project."
+
+    return {
+        "intent": "stop_document_generation",
+        "direct_response": msg,
+    }
+
+
 async def response_node(state: AgentState) -> Dict[str, Any]:
+    if state.get("direct_response"):
+        return {
+            "assembled_messages": [],
+            "direct_response": state["direct_response"],
+        }
     """
     Finalizes the assembled prompt messages for streaming.
     If novelty_benchmarking_node set assembled_messages, preserve it.

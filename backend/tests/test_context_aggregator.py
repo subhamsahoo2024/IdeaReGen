@@ -376,7 +376,7 @@ class TestContextAggregator(unittest.TestCase):
                 },
             ]
 
-            with patch("app.services.context_aggregator.query_project_hierarchical", return_value=mock_chunks):
+            with patch("app.services.context_aggregator.vector_store_service.query_project_hierarchical", return_value=mock_chunks):
                 context = build_section_context(
                     project_id=project_id,
                     section_name="System Architecture & Methodology",

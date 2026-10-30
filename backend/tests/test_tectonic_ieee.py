@@ -57,7 +57,7 @@ The proposed autonomous perimeter monitoring network demonstrates persistent sen
 
 
 class TestTectonicIEEE(unittest.TestCase):
-    """Test suite for IEEE paper dual PDF/DOCX compilation."""
+    """Test suite for IEEE format paper dual PDF/DOCX compilation."""
 
     def test_ieee_dual_compilation(self):
         out_dir = BACKEND_DIR / "tests" / "test_output" / "phase6_verify"

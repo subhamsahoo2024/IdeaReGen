@@ -73,6 +73,11 @@ function normalizeGeneratedDocument(raw: any, projectId: string): GeneratedDocum
   const docType = (raw.doc_type || raw.docType || "report") as "report" | "ieee";
   const id = String(raw.id);
   const pId = raw.project_id || raw.projectId || projectId;
+  const status = raw.status || "ready";
+  const currentSection = raw.current_section || raw.currentSection || "";
+  const progressPercent = Number(
+    raw.progress_percent ?? raw.progressPercent ?? (status === "ready" ? 100 : 0)
+  );
 
   return {
     id,
@@ -84,16 +89,18 @@ function normalizeGeneratedDocument(raw: any, projectId: string): GeneratedDocum
     format,
     pageCount: Number(raw.page_count ?? raw.pageCount ?? 1),
     page_count: Number(raw.page_count ?? raw.pageCount ?? 1),
+    status,
+    currentSection,
+    current_section: currentSection,
+    progressPercent,
+    progress_percent: progressPercent,
     filePath: raw.file_path || raw.filePath || "",
     file_path: raw.file_path || raw.filePath || "",
     createdAt: raw.created_at || raw.createdAt || new Date().toISOString(),
     created_at: raw.created_at || raw.createdAt || new Date().toISOString(),
     downloadUrl: api.getDownloadUrl(pId, id),
     download_url: api.getDownloadUrl(pId, id),
-    previewContent:
-      raw.previewContent ||
-      raw.preview_content ||
-      `# ${raw.title}\n\n## Abstract\nSynthesized academic report compiled by IdeaReGen.\n\n## Methodology\nGenerated from analyzed project artifacts and consultation sessions.`,
+    previewContent: raw.previewContent || raw.preview_content || "",
   };
 }
 
@@ -311,12 +318,6 @@ const AGENT_STAGES = [
   "Ready",
 ];
 
-const GEN_STAGES: GenerationStage[] = [
-  "aggregating",
-  "structuring",
-  "compiling",
-  "done",
-];
 
 const GEN_LABELS: Record<GenerationStage, string> = {
   idle: "",
@@ -366,6 +367,7 @@ interface WorkspaceContextValue {
   handleUploadFile: (file: File) => Promise<void>;
   handleDeleteArtifact: (artifactId: string) => Promise<void>;
   handleDeleteDocument: (docId: string) => Promise<void>;
+  handleStopDocument: (docId: string) => Promise<void>;
   handleSendMessage: (content: string) => Promise<void>;
   handleGenerateDoc: (config: GenerateDocForm & { title?: string }) => Promise<void>;
   handleDownloadDoc: (arg1: string, arg2?: string, arg3?: string, targetFormat?: "pdf" | "docx") => Promise<void>;
@@ -381,6 +383,7 @@ interface WorkspaceContextValue {
   uploadArtifacts: (projectId: string, files: File[]) => void;
   deleteArtifact: (id: string) => void;
   deleteDocument: (id: string) => void;
+  stopDocument: (id: string) => Promise<void>;
   sendChatMessage: (projectId: string, content: string) => void;
   generateDocument: (projectId: string, form: GenerateDocForm) => void;
   downloadDocument: (doc: GeneratedDocument, format: "pdf" | "docx") => Promise<void>;
@@ -389,6 +392,7 @@ interface WorkspaceContextValue {
   refreshProjects: () => Promise<void>;
   deleteLiterature: (paperId: string) => Promise<void>;
   deleteLiteratureReference: (paperId: string) => Promise<void>;
+  refreshDocuments: (projectId?: string) => Promise<void>;
 }
 
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
@@ -404,7 +408,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const [isAgentTyping, setIsAgentTyping] = useState<boolean>(false);
   const [agentStatus, setAgentStatus] = useState<string>(AGENT_STAGES[AGENT_STAGES.length - 1]);
-  const [generationStage, setGenerationStage] = useState<GenerationStage>("idle");
+  const [generationStage, setGenerationStage] = useState<GenerationStage>("idle"); void setGenerationStage;
   const [literature, setLiterature] = useState<LiteratureReference[]>([]);
   const [isLiteratureLoading, setIsLiteratureLoading] = useState<boolean>(false);
 
@@ -478,6 +482,29 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     }
   }, [searchQuery]);
 
+  const refreshDocuments = useCallback(
+    async (projectId?: string) => {
+      const pId = projectId || activeProject?.id;
+      if (!pId || !isBackendOnline) return;
+      try {
+        const rawDocs = await api.getDocuments(pId);
+        const normalized = rawDocs.map((d: any) => normalizeGeneratedDocument(d, pId));
+        setActiveProject((prev) => {
+          if (!prev || prev.id !== pId) return prev;
+          return {
+            ...prev,
+            documents: normalized,
+            documentCount: normalized.length,
+            document_count: normalized.length,
+          };
+        });
+      } catch (err) {
+        console.warn("Failed to refresh documents:", err);
+      }
+    },
+    [activeProject?.id, isBackendOnline]
+  );
+
   // Trigger search filter refresh when searchQuery changes
   useEffect(() => {
     if (isBackendOnline) {
@@ -511,6 +538,75 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
     return () => clearInterval(interval);
   }, [isBackendOnline, activeProject?.id, activeProject?.artifacts]);
+
+  // Reactive polling while any document in the active project is generating or compiling
+  useEffect(() => {
+    if (!isBackendOnline || !activeProject) return;
+    const generatingDocs = activeProject.documents?.filter(
+      (d) => d.status === "generating" || d.status === "compiling"
+    );
+    if (!generatingDocs || generatingDocs.length === 0) return;
+
+    const interval = setInterval(async () => {
+      try {
+        let hasChanges = false;
+        const currentDocs = activeProject.documents || [];
+        const updatedDocs: (GeneratedDocument | null)[] = await Promise.all(
+          currentDocs.map(async (doc) => {
+            if (doc.status !== "generating" && doc.status !== "compiling") {
+              return doc;
+            }
+            try {
+              const statusData = await api.getDocumentStatus(activeProject.id, doc.id);
+              if (
+                statusData.status !== doc.status ||
+                statusData.progress_percent !== doc.progressPercent ||
+                statusData.current_section !== doc.currentSection
+              ) {
+                hasChanges = true;
+                if (statusData.status === "ready") {
+                  toast.success(`"${doc.title}" generated successfully!`);
+                } else if (statusData.status === "failed") {
+                  toast.error(`"${doc.title}" generation failed.`);
+                }
+                return {
+                  ...doc,
+                  status: statusData.status,
+                  currentSection: statusData.current_section || doc.currentSection,
+                  current_section: statusData.current_section || doc.current_section,
+                  progressPercent: statusData.progress_percent ?? doc.progressPercent,
+                  progress_percent: statusData.progress_percent ?? doc.progress_percent,
+                };
+              }
+            } catch (statusErr: any) {
+              if (statusErr.status === 404 || String(statusErr.message).includes("404")) {
+                hasChanges = true;
+                return null;
+              }
+            }
+            return doc;
+          })
+        );
+
+        if (hasChanges) {
+          const filtered = updatedDocs.filter((d): d is GeneratedDocument => d !== null);
+          setActiveProject((prev) => {
+            if (!prev || prev.id !== activeProject.id) return prev;
+            return {
+              ...prev,
+              documents: filtered,
+              documentCount: filtered.length,
+              document_count: filtered.length,
+            };
+          });
+        }
+      } catch (pollErr) {
+        console.warn("Document status polling error:", pollErr);
+      }
+    }, 2000);
+
+    return () => clearInterval(interval);
+  }, [isBackendOnline, activeProject?.id, activeProject?.documents]);
 
   // ── Literature Fetching & Management ────────────────────────────────────────
 
@@ -932,97 +1028,87 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   );
 
   /**
-   * 7. Generate Document
+   * 7. Generate Document (PDF or Word deliverable)
    */
   const handleGenerateDoc = useCallback(
     async (config: GenerateDocForm & { title?: string }) => {
       if (!activeProject) return;
 
-      setGenerationStage("aggregating");
-      const stages = GEN_STAGES;
+      const defaultTitle =
+        config.title?.trim() ||
+        `${config.docType === "ieee" ? "Research_Paper" : "Project_Report"}_${Date.now().toString().slice(-4)}`;
 
-      stages.forEach((stage, idx) => {
-        setTimeout(async () => {
-          setGenerationStage(stage);
+      if (isBackendOnline) {
+        try {
+          const raw = await api.generateDocument(activeProject.id, {
+            doc_type: config.docType,
+            format: config.format,
+            page_count: config.targetPages,
+            title: defaultTitle,
+          });
+          const newDoc = normalizeGeneratedDocument(raw, activeProject.id);
 
-          if (stage === "done") {
-            let newDoc: GeneratedDocument;
+          setActiveProject((prev) => {
+            if (!prev) return null;
+            const updatedDocs = [newDoc, ...(prev.documents || [])];
+            return {
+              ...prev,
+              documents: updatedDocs,
+              documentCount: updatedDocs.length,
+              document_count: updatedDocs.length,
+            };
+          });
 
-            if (isBackendOnline) {
-              try {
-                const raw = await api.generateDocument(activeProject.id, {
-                  doc_type: config.docType,
-                  format: config.format,
-                  page_count: config.targetPages,
-                  title: config.title,
-                });
-                newDoc = normalizeGeneratedDocument(raw, activeProject.id);
-              } catch (err: any) {
-                toast.error(`Generation error: ${err.message}. Created local preview.`);
-                newDoc = {
-                  id: `doc-${Date.now()}`,
-                  projectId: activeProject.id,
-                  project_id: activeProject.id,
-                  title: config.title || `${config.docType === "ieee" ? "Research_Paper" : "Project_Report"}_v${Date.now().toString().slice(-3)}`,
-                  docType: config.docType,
-                  doc_type: config.docType,
-                  format: config.format,
-                  pageCount: config.targetPages,
-                  page_count: config.targetPages,
-                  createdAt: new Date().toISOString(),
-                  created_at: new Date().toISOString(),
-                  downloadUrl: "#",
-                  download_url: "#",
-                  previewContent: `# ${config.docType === "ieee" ? "Research Paper" : "Project Report"}\n\n## Abstract\nSynthesized research document generated locally.`,
-                };
-              }
-            } else {
-              newDoc = {
-                id: `doc-${Date.now()}`,
-                projectId: activeProject.id,
-                project_id: activeProject.id,
-                title: config.title || `${config.docType === "ieee" ? "Research_Paper" : "Project_Report"}_v${Date.now().toString().slice(-3)}`,
-                docType: config.docType,
-                doc_type: config.docType,
-                format: config.format,
-                pageCount: config.targetPages,
-                page_count: config.targetPages,
-                createdAt: new Date().toISOString(),
-                created_at: new Date().toISOString(),
-                downloadUrl: "#",
-                download_url: "#",
-                previewContent: `# ${config.docType === "ieee" ? "Research Paper" : "Project Report"}\n\n## Abstract\nSynthesized research document generated locally.`,
-              };
-            }
+          setProjects((prev) =>
+            prev.map((p) =>
+              p.id === activeProject.id
+                ? {
+                    ...p,
+                    documentCount: (p.documentCount || 0) + 1,
+                    document_count: (p.document_count || 0) + 1,
+                  }
+                : p
+            )
+          );
 
-            setActiveProject((prev) => {
-              if (!prev) return null;
-              const updatedDocs = [newDoc, ...(prev.documents || [])];
-              return {
-                ...prev,
-                documents: updatedDocs,
-                documentCount: updatedDocs.length,
-                document_count: updatedDocs.length,
-              };
-            });
+          toast.info("Document generation started in background.");
+        } catch (err: any) {
+          toast.error(`Generation error: ${err.message}`);
+        }
+      } else {
+        const newDoc: GeneratedDocument = {
+          id: `doc-${Date.now()}`,
+          projectId: activeProject.id,
+          project_id: activeProject.id,
+          title: defaultTitle,
+          docType: config.docType,
+          doc_type: config.docType,
+          format: config.format,
+          pageCount: config.targetPages,
+          page_count: config.targetPages,
+          status: "ready",
+          currentSection: "Synthesized locally",
+          progressPercent: 100,
+          createdAt: new Date().toISOString(),
+          created_at: new Date().toISOString(),
+          downloadUrl: "#",
+          download_url: "#",
+          previewContent: "",
+        };
 
-            setProjects((prev) =>
-              prev.map((p) =>
-                p.id === activeProject.id
-                  ? {
-                      ...p,
-                      documentCount: (p.documentCount || 0) + 1,
-                      document_count: (p.document_count || 0) + 1,
-                    }
-                  : p
-              )
-            );
+        setActiveProject((prev) => {
+          if (!prev) return null;
+          const updatedDocs = [newDoc, ...(prev.documents || [])];
+          return {
+            ...prev,
+            documents: updatedDocs,
+            documentCount: updatedDocs.length,
+            document_count: updatedDocs.length,
+          };
+        });
 
-            toast.success("Document generated successfully!");
-            setTimeout(() => setGenerationStage("idle"), 1500);
-          }
-        }, (idx + 1) * 700);
-      });
+        toast.success("Document generated successfully!");
+      }
     },
     [activeProject, isBackendOnline]
   );
@@ -1154,6 +1240,54 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   /**
    * 9. Rename Project
    */
+  /**
+   * Stop in-progress document generation and discard partial files
+   */
+  const handleStopDocument = useCallback(
+    async (docId: string) => {
+      if (!activeProject) return;
+
+      const targetDoc = (activeProject.documents || []).find((d) => d.id === docId);
+      const docTitle = targetDoc?.title || "Document";
+
+      if (isBackendOnline) {
+        try {
+          await api.stopDocument(activeProject.id, docId);
+        } catch (err: any) {
+          console.warn("Failed to stop document generation on backend:", err.message);
+          toast.error(`Failed to stop "${docTitle}": ${err.message}`);
+          return;
+        }
+      }
+
+      setActiveProject((prev) => {
+        if (!prev) return null;
+        const updatedDocs = (prev.documents || []).filter((d) => d.id !== docId);
+        return {
+          ...prev,
+          documents: updatedDocs,
+          documentCount: updatedDocs.length,
+          document_count: updatedDocs.length,
+        };
+      });
+
+      setProjects((prev) =>
+        prev.map((p) =>
+          p.id === activeProject.id
+            ? {
+                ...p,
+                documentCount: Math.max(0, (p.documentCount || 1) - 1),
+                document_count: Math.max(0, (p.document_count || 1) - 1),
+              }
+            : p
+        )
+      );
+
+      toast.info(`Generation for "${docTitle}" stopped and discarded.`);
+    },
+    [activeProject, isBackendOnline]
+  );
+
   const handleRenameProject = useCallback(
     async (id: string, newTitle: string) => {
       const trimmed = newTitle.trim();
@@ -1316,6 +1450,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     handleUploadFile,
     handleDeleteArtifact,
     handleDeleteDocument,
+    handleStopDocument,
     handleSendMessage,
     handleGenerateDoc,
     handleDownloadDoc,
@@ -1330,6 +1465,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     uploadArtifacts,
     deleteArtifact,
     deleteDocument,
+    stopDocument: handleStopDocument,
     sendChatMessage,
     generateDocument,
     downloadDocument,
@@ -1338,6 +1474,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     refreshProjects: refreshProjectsList,
     deleteLiterature: removeLiteratureReference,
     deleteLiteratureReference: removeLiteratureReference,
+    refreshDocuments,
   };
 
   return (

@@ -54,11 +54,24 @@ def ensure_project_storage(project_id: str) -> Tuple[Path, Path]:
 
 def delete_project_storage(project_id: str) -> None:
     """
-    Safely delete the entire project directory tree from disk.
+    Safely delete the entire project directory tree from disk, handling
+    read-only files and permission blocks on Windows.
     """
+    import stat
+
     project_dir = get_project_dir(project_id)
     if project_dir.exists() and project_dir.is_dir():
-        shutil.rmtree(project_dir, ignore_errors=True)
+        def _remove_readonly(func, path, excinfo):
+            try:
+                os.chmod(path, stat.S_IWRITE)
+                func(path)
+            except Exception:
+                pass
+
+        try:
+            shutil.rmtree(project_dir, onerror=_remove_readonly)
+        except Exception:
+            shutil.rmtree(project_dir, ignore_errors=True)
 
 
 def safe_resolve_path(base_dir: Path, filename: str) -> Path:

@@ -53,7 +53,7 @@ function AgentStatusPill({ status, isStreaming }: { status: string; isStreaming:
 }
 
 export default function CenterPanel({ projectId }: { projectId: string }) {
-  const { messages, addMessage, registerStreamAbort } = useWorkspace();
+  const { messages, addMessage, registerStreamAbort, refreshDocuments } = useWorkspace();
 
   const [input, setInput] = useState("");
   const [streamingResponse, setStreamingResponse] = useState("");
@@ -201,6 +201,7 @@ export default function CenterPanel({ projectId }: { projectId: string }) {
             setAgentStatus("Idle");
             abortControllerRef.current = null;
             registerStreamAbort(null);
+            refreshDocuments(projectId);
 
             setTimeout(() => {
               if (scrollRef.current) {
@@ -219,6 +220,7 @@ export default function CenterPanel({ projectId }: { projectId: string }) {
             setAgentStatus("Idle");
             abortControllerRef.current = null;
             registerStreamAbort(null);
+            refreshDocuments(projectId);
           },
         });
       } catch (err: any) {
@@ -229,7 +231,7 @@ export default function CenterPanel({ projectId }: { projectId: string }) {
         }
       }
     },
-    [isStreaming, projectId, addMessage, registerStreamAbort]
+    [isStreaming, projectId, addMessage, registerStreamAbort, refreshDocuments]
   );
 
   const handleSend = () => {

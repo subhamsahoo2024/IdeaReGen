@@ -1070,7 +1070,7 @@
 
 % command to revise the interword spacing for each font size (and shape
 % and weight). Only the \rmfamily is done here as \ttfamily uses a 
-% fixed spacing and \sffamily is not used as the main text of IEEE papers.
+% fixed spacing and \sffamily is not used as the main text of IEEE format papers.
 \def\@IEEEtunefonts{{\selectfont\rmfamily
 \tiny\@IEEEsetfontdimens
 \scriptsize\@IEEEsetfontdimens

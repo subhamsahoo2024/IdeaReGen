@@ -86,7 +86,7 @@ class TestAcademicSearch(unittest.TestCase):
         self.assertEqual(p["year"], 2021)
         self.assertEqual(p["published_year"], 2021)
         self.assertIn("predetermined object categories", p["abstract"])
-        self.assertEqual(p["url"], "http://arxiv.org/abs/2103.00020v1")
+        self.assertEqual(p["url"], "https://arxiv.org/abs/2103.00020v1")
         self.assertEqual(p["doi"], "10.1000/182")
         self.assertEqual(p["source"], "arxiv")
         self.assertIn("@article{", p["bibtex"])

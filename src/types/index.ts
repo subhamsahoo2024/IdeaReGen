@@ -39,7 +39,7 @@ export interface Artifact {
   uploadedAt: string;
   uploaded_at?: string;
   previewText?: string; // excerpt for document preview
-  status?: "indexing" | "ready" | "failed";
+  status?: "indexing" | "parsing" | "analyzing" | "ready" | "failed" | string;
   summary?: string;
   content?: string;
 }
@@ -65,6 +65,11 @@ export interface GeneratedDocument {
   format: "pdf" | "docx";
   pageCount: number;
   page_count?: number;
+  status?: "generating" | "compiling" | "ready" | "failed" | string;
+  currentSection?: string;
+  current_section?: string;
+  progressPercent?: number;
+  progress_percent?: number;
   createdAt: string;
   created_at?: string;
   downloadUrl: string;

@@ -134,6 +134,20 @@ def generate_bibtex_entry(
     return "\n".join(lines)
 
 
+def _normalize_academic_url(raw_url: Optional[str]) -> str:
+    """Ensures academic URLs use HTTPS and standardizes arXiv URLs."""
+    if not raw_url:
+        return ""
+    url = raw_url.strip()
+    if url.startswith("http://arxiv.org"):
+        url = url.replace("http://arxiv.org", "https://arxiv.org", 1)
+    elif url.startswith("http://export.arxiv.org"):
+        url = url.replace("http://export.arxiv.org", "https://arxiv.org", 1)
+    elif url.startswith("http://"):
+        url = "https://" + url[7:]
+    return url
+
+
 # ─── Cosine Similarity Engine ────────────────────────────────────────────────
 
 def _cosine_similarity(vec_a: List[float], vec_b: List[float]) -> float:
@@ -213,7 +227,8 @@ def _search_arxiv_rest(query: str, max_results: int = 5) -> List[Dict[str, Any]]
             if link_el.attrib.get("title") == "pdf" or link_el.attrib.get("type") == "application/pdf":
                 pdf_url = link_el.attrib.get("href", "")
 
-        url = entry_id or pdf_url
+        url = _normalize_academic_url(entry_id or pdf_url)
+        entry_id = _normalize_academic_url(entry_id)
 
         doi_el = entry.find("arxiv:doi", atom_ns)
         doi = doi_el.text.strip() if (doi_el is not None and doi_el.text) else None
@@ -273,7 +288,7 @@ def _search_arxiv_package(query: str, max_results: int = 5) -> List[Dict[str, An
         abstract = re.sub(r"\s+", " ", r.summary).strip() if r.summary else ""
         year = r.published.year if r.published else None
         authors = [re.sub(r"\s+", " ", a.name).strip() for a in r.authors if a.name]
-        url = r.entry_id or r.pdf_url or ""
+        url = _normalize_academic_url(r.entry_id or r.pdf_url or "")
         doi = r.doi
 
         cite_key = generate_citation_key(authors=authors, year=year, title=title)
@@ -658,7 +673,7 @@ def save_literature_references(
 
             venue = (p.get("venue") or "arXiv").strip()
             abstract = (p.get("abstract") or "").strip()
-            url = (p.get("url") or "").strip()
+            url = _normalize_academic_url((p.get("url") or "").strip())
             doi = (p.get("doi") or "").strip() or None
             source = (p.get("source") or "unknown").strip()
             relevance_score = float(p.get("relevance_score") or 0.0)

@@ -85,6 +85,7 @@ export default function ArtifactPreviewModal({
 
     let isMounted = true;
     setLoading(true);
+    setImageError(false);
 
     api
       .getArtifactPreview(projectId, artifact.id)
@@ -115,7 +116,38 @@ export default function ArtifactPreviewModal({
     return () => {
       isMounted = false;
     };
-  }, [artifact, projectId]);
+  }, [artifact?.id, projectId]);
+
+  // Derived readiness & status state
+  const isImage = artifact?.fileType === "image";
+  const rawStatus = (previewDetails?.status || artifact?.status || "").toLowerCase();
+  const isFailed = rawStatus === "failed";
+  const hasSummary = Boolean(previewDetails?.summary || artifact?.summary);
+  const isReady = rawStatus === "ready" && (!isImage || hasSummary);
+  const isAnalyzing = !isFailed && !isReady;
+
+  // Real-time polling when artifact analysis is in progress
+  useEffect(() => {
+    if (!artifact || !isAnalyzing) return;
+
+    const intervalId = setInterval(() => {
+      api
+        .getArtifactPreview(projectId, artifact.id)
+        .then((data) => {
+          setPreviewDetails({
+            summary: data.summary,
+            status: data.status,
+            file_url: data.file_url,
+            content: data.content,
+          });
+        })
+        .catch(() => {
+          // Keep current state on transient error
+        });
+    }, 2000);
+
+    return () => clearInterval(intervalId);
+  }, [artifact?.id, projectId, isAnalyzing]);
 
   // Normalize file URL to absolute URL targeting backend
   const fileUrl = useMemo(() => {
@@ -131,7 +163,6 @@ export default function ArtifactPreviewModal({
 
   if (!artifact) return null;
 
-  const isImage = artifact.fileType === "image";
   const isPdf =
     artifact.fileType === "pdf" || artifact.fileName.toLowerCase().endsWith(".pdf");
   const isTextOrCode =
@@ -154,7 +185,6 @@ export default function ArtifactPreviewModal({
     artifact.previewText ||
     "";
 
-  const currentStatus = previewDetails?.status || artifact.status || "ready";
   const stats = getDocStats(fullContent);
 
   return (
@@ -217,12 +247,12 @@ export default function ArtifactPreviewModal({
 
             {/* Status & Close button */}
             <div className="flex items-center gap-3">
-              {currentStatus === "indexing" ? (
+              {isAnalyzing ? (
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-amber-500/10 text-amber-300 border border-amber-500/20 animate-pulse">
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
                   Analyzing…
                 </span>
-              ) : currentStatus === "ready" ? (
+              ) : isReady ? (
                 <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
                   <CheckCircle2 className="w-3.5 h-3.5" />
                   Ready
@@ -316,10 +346,30 @@ export default function ArtifactPreviewModal({
 
                   {/* Summary Text Box */}
                   <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-4 flex-1">
-                    {loading ? (
+                    {isAnalyzing ? (
+                      <div className="flex flex-col items-center justify-center py-12 gap-3 text-center">
+                        <Loader2 className="w-6 h-6 animate-spin text-amber-400" />
+                        <div>
+                          <p className="text-xs font-medium text-slate-200">
+                            AI Vision Analysis in Progress…
+                          </p>
+                          <p className="text-[11px] text-slate-400 mt-1 max-w-xs">
+                            Extracting architectural nodes, data flows, and hardware specifications using Moondream.
+                          </p>
+                        </div>
+                      </div>
+                    ) : loading ? (
                       <div className="flex items-center justify-center py-12 gap-2 text-slate-400 text-xs">
                         <Loader2 className="w-4 h-4 animate-spin text-indigo-400" />
                         <span>Fetching vision analysis…</span>
+                      </div>
+                    ) : isFailed ? (
+                      <div className="flex flex-col items-center justify-center py-12 gap-2 text-center text-slate-400 text-xs">
+                        <AlertCircle className="w-5 h-5 text-rose-400" />
+                        <span className="text-rose-300">Image analysis failed</span>
+                        <p className="text-[11px] text-slate-500 max-w-xs">
+                          The vision model was unable to process this image diagram.
+                        </p>
                       </div>
                     ) : (
                       <div className="space-y-3">
@@ -334,7 +384,7 @@ export default function ArtifactPreviewModal({
                   <div className="grid grid-cols-2 gap-2 text-[11px]">
                     <div className="bg-slate-800/50 border border-slate-800 rounded-lg p-2.5 flex items-center gap-2 text-slate-400">
                       <Layers className="w-3.5 h-3.5 text-slate-500" />
-                      <span>ChromaDB Vector Chunks: Indexed</span>
+                      <span>ChromaDB Vector Chunks: {isReady ? "Indexed" : isAnalyzing ? "Analyzing…" : "Pending"}</span>
                     </div>
                     <div className="bg-slate-800/50 border border-slate-800 rounded-lg p-2.5 flex items-center gap-2 text-slate-400">
                       <HardDrive className="w-3.5 h-3.5 text-slate-500" />
@@ -499,9 +549,16 @@ export default function ArtifactPreviewModal({
                         </h4>
                       </div>
 
-                      <div className="text-xs text-slate-300 leading-relaxed whitespace-pre-wrap font-sans bg-slate-900/60 p-4 rounded-xl border border-slate-800">
-                        {summaryText}
-                      </div>
+                      {isAnalyzing ? (
+                        <div className="flex items-center justify-center py-12 gap-2 text-slate-400 text-xs bg-slate-900/60 p-4 rounded-xl border border-slate-800">
+                          <Loader2 className="w-4 h-4 animate-spin text-amber-400" />
+                          <span>Document analysis & indexing in progress…</span>
+                        </div>
+                      ) : (
+                        <div className="text-xs text-slate-300 leading-relaxed whitespace-pre-wrap font-sans bg-slate-900/60 p-4 rounded-xl border border-slate-800">
+                          {summaryText}
+                        </div>
+                      )}
 
                       <div className="grid grid-cols-2 gap-3 pt-2">
                         <div className="bg-slate-900/40 border border-slate-800 rounded-lg p-3 text-xs text-slate-400">

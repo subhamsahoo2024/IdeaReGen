@@ -17,6 +17,7 @@ import type {
   GenerateDocForm,
   GenerationStage,
   LiteratureReference,
+  KnowledgeGraphData,
 } from "../types";
 
 import * as api from "../services/api";
@@ -353,6 +354,15 @@ interface WorkspaceContextValue {
   removeLiteratureReference: (paperId: string) => Promise<void>;
   clearAllLiterature: () => Promise<void>;
 
+  // Knowledge Graph State & Actions
+  graphData: KnowledgeGraphData | null;
+  isGraphLoading: boolean;
+  fetchGraph: (projectId?: string) => Promise<void>;
+  confirmGraphNode: (nodeId: string, approved: boolean, updatedLabel?: string) => Promise<void>;
+  deleteGraphNode: (nodeId: string) => Promise<void>;
+  extractGraph: (text: string, sourceType?: string, sourceName?: string) => Promise<void>;
+  rebuildGraph: (projectId?: string, clearExisting?: boolean) => Promise<void>;
+
   // Agent State
 
   isAgentTyping: boolean;
@@ -411,6 +421,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [generationStage, setGenerationStage] = useState<GenerationStage>("idle"); void setGenerationStage;
   const [literature, setLiterature] = useState<LiteratureReference[]>([]);
   const [isLiteratureLoading, setIsLiteratureLoading] = useState<boolean>(false);
+  const [graphData, setGraphData] = useState<KnowledgeGraphData | null>(null);
+  const [isGraphLoading, setIsGraphLoading] = useState<boolean>(false);
 
 
   const agentTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
@@ -682,14 +694,112 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     }
   }, [activeProject?.id]);
 
-  // Synchronize literature whenever active project changes
+  // ── Knowledge Graph Handlers ───────────────────────────────────────────────
+  const fetchGraph = useCallback(
+    async (projectIdToFetch?: string) => {
+      const targetId = projectIdToFetch || activeProject?.id;
+      if (!targetId) return;
+      if (!isBackendOnline) {
+        setGraphData({ nodes: [], edges: [] });
+        return;
+      }
+      setIsGraphLoading(true);
+      try {
+        const data = await api.getProjectGraph(targetId);
+        setGraphData(data);
+      } catch (err) {
+        console.warn("Failed to fetch project knowledge graph:", err);
+      } finally {
+        setIsGraphLoading(false);
+      }
+    },
+    [activeProject?.id, isBackendOnline]
+  );
+
+  const confirmGraphNode = useCallback(
+    async (nodeId: string, approved: boolean, updatedLabel?: string) => {
+      if (!activeProject?.id) return;
+      try {
+        await api.confirmOrRejectGraphNode(activeProject.id, nodeId, {
+          approved,
+          updated_label: updatedLabel,
+        });
+        toast.success(
+          approved ? "Node confirmed in project knowledge graph" : "Candidate node rejected and removed"
+        );
+        await fetchGraph(activeProject.id);
+      } catch (err: any) {
+        toast.error(`Failed to update graph node: ${err.message}`);
+      }
+    },
+    [activeProject?.id, fetchGraph]
+  );
+
+  const deleteGraphNode = useCallback(
+    async (nodeId: string) => {
+      if (!activeProject?.id) return;
+      try {
+        await api.deleteGraphNode(activeProject.id, nodeId);
+        toast.success("Node removed from graph");
+        await fetchGraph(activeProject.id);
+      } catch (err: any) {
+        toast.error(`Failed to delete node: ${err.message}`);
+      }
+    },
+    [activeProject?.id, fetchGraph]
+  );
+
+  const extractGraph = useCallback(
+    async (text: string, sourceType: string = "chat", sourceName: string = "manual_note") => {
+      if (!activeProject?.id) return;
+      try {
+        const res = await api.extractProjectGraph(activeProject.id, {
+          text,
+          source_type: sourceType,
+          source_name: sourceName,
+          speaker_role: "user",
+        });
+        toast.success(
+          `Extracted ${res.added_entities} entities and ${res.added_relations} relations`
+        );
+        await fetchGraph(activeProject.id);
+      } catch (err: any) {
+        toast.error(`Extraction error: ${err.message}`);
+      }
+    },
+    [activeProject?.id, fetchGraph]
+  );
+
+  const rebuildGraph = useCallback(
+    async (projectIdToRebuild?: string, clearExisting: boolean = false) => {
+      const targetId = projectIdToRebuild || activeProject?.id;
+      if (!targetId) return;
+      setIsGraphLoading(true);
+      try {
+        const res = await api.rebuildProjectGraph(targetId, clearExisting);
+        toast.success(
+          `Knowledge graph updated! Generated ${res.total_nodes} nodes from ${res.artifacts_processed} artifacts & ${res.messages_processed} turns.`
+        );
+        await fetchGraph(targetId);
+      } catch (err: any) {
+        toast.error(`Failed to build graph: ${err.message}`);
+      } finally {
+        setIsGraphLoading(false);
+      }
+    },
+    [activeProject?.id, fetchGraph]
+  );
+
+  // Synchronize literature & knowledge graph whenever active project changes
   useEffect(() => {
     if (activeProject?.id) {
       fetchLiterature(activeProject.id);
+      fetchGraph(activeProject.id);
     } else {
       setLiterature([]);
+      setGraphData(null);
     }
-  }, [activeProject?.id, fetchLiterature]);
+  }, [activeProject?.id, fetchLiterature, fetchGraph]);
 
   // ── Actions Implementation ──────────────────────────────────────────────────
 
@@ -1437,6 +1547,14 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     searchLiterature,
     removeLiteratureReference,
     clearAllLiterature,
+
+    graphData,
+    isGraphLoading,
+    fetchGraph,
+    confirmGraphNode,
+    deleteGraphNode,
+    extractGraph,
+    rebuildGraph,
 
     isAgentTyping,
 

@@ -812,6 +812,16 @@ def build_section_context(
                     f"[{cite_key}] {p_title} ({p_authors}, {p_year}).\nAbstract: {p_abstract}..."
                 )
 
+    # E. Verified Knowledge Graph Relational Facts
+    try:
+        from app.services.graph_service import ProjectGraphService
+        graph_svc = ProjectGraphService(project_id)
+        kg_context = graph_svc.query_subgraph_context(query_text or section_name)
+        if kg_context:
+            sections_text.append(f"--- Verified Knowledge Graph Connections ---\n{kg_context}")
+    except Exception as kg_err:
+        logger.debug(f"Knowledge graph injection into section context skipped: {kg_err}")
+
     raw_assembled = "\n\n".join(sections_text)
 
     # 5. Enforce Hard Token Budget Clamping at Clean Sentence Boundary

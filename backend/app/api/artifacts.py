@@ -150,6 +150,21 @@ async def process_artifact_task(
                 )
                 save_parent_chunks(project_id, [parent_chunk])
 
+            # Extract diagram architectural facts into Knowledge Graph
+            if summary:
+                try:
+                    from app.services.graph_service import ProjectGraphService
+                    graph_svc = ProjectGraphService(project_id)
+                    await graph_svc.extract_from_text(
+                        text=summary,
+                        source_type="diagram",
+                        source_name=file_name,
+                        page_number=None,
+                        speaker_role="user",
+                    )
+                except Exception as g_err:
+                    logger.warning(f"Graph extraction from diagram '{file_name}' skipped: {g_err}")
+
             await _update_artifact_status(artifact_id, "ready", summary)
 
         elif (
@@ -172,7 +187,53 @@ async def process_artifact_task(
             await _update_artifact_status(artifact_id, "indexing")
             p_count, c_count = add_hierarchical_documents(project_id, hierarchical_res)
 
-            # 3. Build rich summary with section outline and excerpt
+            # 3. Extract verified academic & technical entities into Knowledge Graph
+            try:
+                from app.services.graph_service import ProjectGraphService
+                graph_svc = ProjectGraphService(project_id)
+
+                is_pdf = file_type == "pdf" or file_name.lower().endswith(".pdf")
+                if is_pdf:
+                    try:
+                        try:
+                            import pymupdf as fitz
+                        except ImportError:
+                            import fitz
+                        doc = fitz.open(file_path)
+                        max_pages = min(len(doc), 20)
+                        for page_idx in range(max_pages):
+                            page_text = doc[page_idx].get_text().strip()
+                            if len(page_text) >= 35:
+                                await graph_svc.extract_from_text(
+                                    text=page_text,
+                                    source_type="pdf",
+                                    source_name=file_name,
+                                    page_number=page_idx + 1,
+                                    speaker_role="user",
+                                )
+                    except Exception as pdf_g_err:
+                        logger.warning(f"Per-page PDF graph extraction failed ({pdf_g_err}); trying fallback.")
+                        if full_raw_text and len(full_raw_text.strip()) >= 35:
+                            await graph_svc.extract_from_text(
+                                text=full_raw_text[:4500],
+                                source_type="pdf",
+                                source_name=file_name,
+                                page_number=1,
+                                speaker_role="user",
+                            )
+                else:
+                    if full_raw_text and len(full_raw_text.strip()) >= 35:
+                        await graph_svc.extract_from_text(
+                            text=full_raw_text[:4500],
+                            source_type="document",
+                            source_name=file_name,
+                            page_number=None,
+                            speaker_role="user",
+                        )
+            except Exception as g_err:
+                logger.warning(f"Graph extraction from document '{file_name}' skipped: {g_err}")
+
+            # 4. Build rich summary with section outline and excerpt
             unique_crumbs = list(
                 dict.fromkeys(p.breadcrumb for p in hierarchical_res.parents if p.breadcrumb)
             )

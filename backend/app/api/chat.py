@@ -5,6 +5,7 @@ Implements POST /api/projects/{project_id}/chat/stream using sse-starlette.
 import asyncio
 import json
 import logging
+import re
 from typing import AsyncGenerator, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -18,6 +19,27 @@ from app.db.models import ChatMessage, Project
 from app.db.schemas import ChatStreamRequest
 
 logger = logging.getLogger(__name__)
+
+DECISION_PATTERNS = re.compile(
+    r"\b(decided|decision|use|using|chose|choose|select|require|requirement|constraint|instead of|opted for|will implement|architecture|stack|framework|library|database)\b",
+    re.IGNORECASE,
+)
+
+
+async def _extract_graph_task(project_id: str, text: str, speaker_role: str):
+    """Asynchronous background task to extract knowledge graph entities from chat turns."""
+    try:
+        from app.services.graph_service import ProjectGraphService
+        service = ProjectGraphService(project_id)
+        await service.extract_from_text(
+            text=text,
+            source_type="chat",
+            source_name="conversation",
+            page_number=None,
+            speaker_role=speaker_role,
+        )
+    except Exception as exc:
+        logger.warning(f"Background graph extraction for '{project_id}' skipped: {exc}")
 
 router = APIRouter(prefix="/projects/{project_id}/chat", tags=["chat"])
 
@@ -61,6 +83,10 @@ async def chat_stream(
     )
     db.add(user_msg)
     await db.commit()
+
+    # Trigger background graph extraction if user message contains technical decisions/requirements
+    if DECISION_PATTERNS.search(user_content):
+        asyncio.create_task(_extract_graph_task(project_id, user_content, speaker_role="user"))
 
     # 3. Load strictly the last 4 to 6 messages (2-3 conversation turns) to prevent token bloat
     stmt_history = (
@@ -122,6 +148,10 @@ async def chat_stream(
                     logger.info(
                         f"Persisted assistant response ({len(full_response)} chars) for project '{project_id}'"
                     )
+
+            # Stage AI recommendations as candidate nodes for human review
+            if full_response and len(full_response) >= 40:
+                asyncio.create_task(_extract_graph_task(project_id, full_response, speaker_role="assistant"))
 
             # 7. Yield completion event: {"event": "done", "data": json.dumps({"status": "completed"})}
             if is_completed:

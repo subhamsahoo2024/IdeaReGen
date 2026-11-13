@@ -311,6 +311,16 @@ def harvest_chapter_context(
     except Exception as exc:
         logger.warning(f"Error querying hierarchical vector chunks for '{project_id}': {exc}")
 
+    # 4b. Verified Knowledge Graph Connections & Provenance
+    try:
+        from app.services.graph_service import ProjectGraphService
+        graph_svc = ProjectGraphService(project_id)
+        kg_context = graph_svc.query_subgraph_context(query_str)
+        if kg_context:
+            context_sections.append(f"### Verified Knowledge Graph Relationships:\n{kg_context}")
+    except Exception as kg_err:
+        logger.debug(f"Knowledge graph injection skipped in report context: {kg_err}")
+
     # Combine all harvested context streams
     if not context_sections:
         combined_text = (

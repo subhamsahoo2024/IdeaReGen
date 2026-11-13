@@ -245,6 +245,17 @@ async def retrieval_node(state: AgentState) -> Dict[str, Any]:
             formatted_contexts: List[str] = []
             total_chars = 0
 
+            # 1. Anchor with 2-Hop verified Knowledge Graph connections & provenance
+            try:
+                from app.services.graph_service import ProjectGraphService
+                graph_svc = ProjectGraphService(project_id)
+                graph_context = graph_svc.query_subgraph_context(query)
+                if graph_context:
+                    formatted_contexts.append(graph_context)
+                    total_chars += len(graph_context)
+            except Exception as g_exc:
+                logger.debug(f"Knowledge graph subgraph query skipped for '{project_id}': {g_exc}")
+
             for p in expanded_parents:
                 file_name = p.get("file_name") or "Unknown Document"
                 breadcrumb = p.get("breadcrumb") or "General"

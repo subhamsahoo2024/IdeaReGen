@@ -3,7 +3,7 @@
  * Default URL: http://localhost:8000
  */
 
-import type { LiteratureReference } from "../types";
+import type { LiteratureReference, KnowledgeGraphData, ConfirmNodePayload } from "../types";
 
 export const API_BASE_URL =
   (import.meta as any).env?.VITE_API_BASE_URL || "http://localhost:8000";
@@ -413,5 +413,97 @@ export async function clearProjectLiterature(
     }
   );
 }
+
+// ─── Knowledge Graph API Client ───────────────────────────────────────────────
+
+/**
+ * Retrieves the Knowledge Graph for a project in React Flow format.
+ */
+export async function getProjectGraph(projectId: string): Promise<KnowledgeGraphData> {
+  return request<KnowledgeGraphData>(
+    `/api/projects/${encodeURIComponent(projectId)}/graph`,
+    {
+      method: "GET",
+    }
+  );
+}
+
+/**
+ * Extracts entities and relationships into the project's knowledge graph.
+ */
+export async function extractProjectGraph(
+  projectId: string,
+  payload: {
+    text: string;
+    source_type?: string;
+    source_name?: string;
+    page_number?: number | null;
+    speaker_role?: string;
+  }
+): Promise<{ status: string; added_entities: number; added_relations: number }> {
+  return request<{ status: string; added_entities: number; added_relations: number }>(
+    `/api/projects/${encodeURIComponent(projectId)}/graph/extract`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+/**
+ * Confirms or rejects a candidate decision/requirement node in the knowledge graph.
+ */
+export async function confirmOrRejectGraphNode(
+  projectId: string,
+  nodeId: string,
+  payload: ConfirmNodePayload
+): Promise<{ status: string; node_id: string; approved: boolean }> {
+  return request<{ status: string; node_id: string; approved: boolean }>(
+    `/api/projects/${encodeURIComponent(projectId)}/graph/nodes/${encodeURIComponent(nodeId)}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+/**
+ * Deletes a specific node and its connected edges from the knowledge graph.
+ */
+export async function deleteGraphNode(
+  projectId: string,
+  nodeId: string
+): Promise<{ status: string; node_id: string }> {
+  return request<{ status: string; node_id: string }>(
+    `/api/projects/${encodeURIComponent(projectId)}/graph/nodes/${encodeURIComponent(nodeId)}`,
+    {
+      method: "DELETE",
+    }
+  );
+}
+
+/**
+ * Backfills and rebuilds the knowledge graph for a preexisting project
+ * from its saved artifacts (PDFs, notes, diagrams) and chat messages.
+ */
+export async function rebuildProjectGraph(
+  projectId: string,
+  clearExisting: boolean = false
+): Promise<{
+  status: string;
+  project_id: string;
+  artifacts_processed: number;
+  messages_processed: number;
+  total_nodes: number;
+  total_edges: number;
+}> {
+  return request(
+    `/api/projects/${encodeURIComponent(projectId)}/graph/rebuild?clear_existing=${clearExisting}`,
+    {
+      method: "POST",
+    }
+  );
+}
+
 
 

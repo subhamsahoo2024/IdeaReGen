@@ -16,6 +16,8 @@ import LeftPanel from "../components/workspace/LeftPanel";
 import CenterPanel from "../components/workspace/CenterPanel";
 import RightPanel from "../components/workspace/RightPanel";
 import LiteratureModal from "../components/workspace/LiteratureModal";
+import KnowledgeGraphModal from "../components/workspace/KnowledgeGraphModal";
+import { Share2 } from "lucide-react";
 
 /*
  * ═══════════════════════════════════════════════════════════════════════════
@@ -50,7 +52,17 @@ export default function WorkspaceView() {
     searchLiterature,
     removeLiteratureReference,
     clearAllLiterature,
+    graphData,
+    isGraphLoading,
+    fetchGraph,
+    confirmGraphNode,
+    deleteGraphNode,
+    extractGraph,
+    rebuildGraph,
   } = useWorkspace();
+
+  // Knowledge graph modal state
+  const [isGraphModalOpen, setIsGraphModalOpen] = useState(false);
 
   // Cleanup pending stream on unmount
   useEffect(() => {
@@ -226,6 +238,28 @@ export default function WorkspaceView() {
 
         {/* Right: Literature button, Deliverable Type Badge & Active Status */}
         <div className="flex items-center gap-2.5 flex-shrink-0">
+          {/* Knowledge Graph Button */}
+          <button
+            id="open-knowledge-graph-btn"
+            onClick={() => {
+              if (selectedProjectId) fetchGraph(selectedProjectId);
+              setIsGraphModalOpen(true);
+            }}
+            className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-300 hover:text-white bg-slate-900 hover:bg-slate-800 border border-slate-850 hover:border-slate-700 transition-colors shadow-sm"
+            title="Inspect project knowledge graph & review decisions"
+          >
+            <Share2 className="w-3.5 h-3.5 text-indigo-400" />
+            <span className="hidden sm:inline">Knowledge Graph</span>
+            {graphData?.nodes && graphData.nodes.length > 0 && (
+              <span className="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+                {graphData.nodes.length}
+              </span>
+            )}
+            {graphData?.nodes && graphData.nodes.some((n) => n.data.status === "candidate") && (
+              <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-ping" title="Candidate decisions awaiting review" />
+            )}
+          </button>
+
           <button
             id="open-literature-modal-btn"
             onClick={() => setIsLitModalOpen(true)}
@@ -275,6 +309,20 @@ export default function WorkspaceView() {
         {/* Right pane: Document Generation & Live Preview */}
         <RightPanel projectId={selectedProjectId} />
       </div>
+
+      {/* ── Knowledge Graph Modal ────────────────────────────────────────── */}
+      <KnowledgeGraphModal
+        open={isGraphModalOpen}
+        onClose={() => setIsGraphModalOpen(false)}
+        graphData={graphData}
+        isLoading={isGraphLoading}
+        projectName={activeProject.title}
+        onRefresh={() => fetchGraph(selectedProjectId)}
+        onConfirmNode={confirmGraphNode}
+        onDeleteNode={deleteGraphNode}
+        onExtractText={(text) => extractGraph(text, "chat", "manual_input")}
+        onRebuild={(clearExisting) => rebuildGraph(selectedProjectId, clearExisting)}
+      />
 
       {/* ── Literature & References Modal ─────────────────────────────────── */}
       <LiteratureModal

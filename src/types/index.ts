@@ -130,3 +130,47 @@ export interface GenerateDocForm {
   format: "pdf" | "docx";
   targetPages: number;
 }
+
+// ─── Knowledge Graph Types ─────────────────────────────────────────────────────
+
+export type EntityCategory =
+  | "ProjectIdea"
+  | "ResearchPaper"
+  | "Technology"
+  | "Conversation"
+  | "Decision"
+  | "Requirement";
+
+export interface GraphNodeData {
+  label: string;
+  category: EntityCategory;
+  detail?: string;
+  status: "confirmed" | "candidate";
+  sources?: Array<{ source: string; page?: number | null }>;
+}
+
+export interface GraphNode {
+  id: string;
+  type?: string;
+  position: { x: number; y: number };
+  data: GraphNodeData;
+}
+
+export interface GraphEdge {
+  id: string;
+  source: string;
+  target: string;
+  label: string;
+  data?: { source?: string; page?: number | null };
+}
+
+export interface KnowledgeGraphData {
+  nodes: GraphNode[];
+  edges: GraphEdge[];
+}
+
+export interface ConfirmNodePayload {
+  approved: boolean;
+  updated_label?: string;
+}
+

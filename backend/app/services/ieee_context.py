@@ -232,6 +232,16 @@ def harvest_ieee_context(
     except Exception as exc:
         logger.warning(f"Error querying hierarchical vector chunks for research paper section '{spec.section_id}': {exc}")
 
+    # 3b. Verified Knowledge Graph Relational Facts
+    try:
+        from app.services.graph_service import ProjectGraphService
+        graph_svc = ProjectGraphService(project_id)
+        kg_context = graph_svc.query_subgraph_context(query_str)
+        if kg_context:
+            context_sections.append(f"### Verified Knowledge Graph Facts:\n{kg_context}")
+    except Exception as kg_err:
+        logger.debug(f"Knowledge graph injection skipped in IEEE context: {kg_err}")
+
     # Fallback if empty
     if not context_sections:
         combined_text = (

@@ -9,34 +9,49 @@ import os
 import shutil
 import sys
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 logger = logging.getLogger(__name__)
+
+
+def _frozen_search_dirs() -> List[Path]:
+    """Returns executable and PyInstaller bundle directories when running frozen."""
+    dirs: List[Path] = []
+    if getattr(sys, "frozen", False):
+        dirs.append(Path(sys.executable).resolve().parent)
+        meipass = getattr(sys, "_MEIPASS", None)
+        if meipass:
+            dirs.append(Path(meipass))
+    return dirs
 
 
 def get_tectonic_path() -> Optional[Path]:
     """
     Locates the tectonic executable in:
     1. System PATH
-    2. Virtual environment Scripts directory (e.g. backend/venv/Scripts/tectonic.exe)
-    3. backend/bin/tectonic.exe
-    4. ~/.cargo/bin/tectonic.exe
+    2. Frozen PyInstaller / sidecar directories
+    3. Virtual environment Scripts directory (e.g. backend/venv/Scripts/tectonic.exe)
+    4. backend/bin/tectonic.exe
+    5. ~/.cargo/bin/tectonic.exe
     """
     # 1. System PATH
     found = shutil.which("tectonic")
     if found:
         return Path(found)
 
-    # 2. Virtual environment Scripts / bin directory
+    # 2. Frozen / sidecar / virtual environment Scripts / bin directory
     venv_dir = Path(sys.prefix)
-    candidates = [
+    candidates: List[Path] = []
+    for base in _frozen_search_dirs():
+        candidates.extend([base / "tectonic.exe", base / "tectonic"])
+    candidates.extend([
         venv_dir / "Scripts" / "tectonic.exe",
         venv_dir / "bin" / "tectonic",
         venv_dir.parent / "bin" / "tectonic.exe",
         venv_dir.parent / "bin" / "tectonic",
         Path.home() / ".cargo" / "bin" / "tectonic.exe",
         Path.home() / ".cargo" / "bin" / "tectonic",
-    ]
+    ])
 
     for cand in candidates:
         if cand.exists() and cand.is_file():
@@ -73,6 +88,8 @@ def get_pandoc_path() -> Optional[Path]:
         candidates.append(Path(app_data) / "Pandoc" / "pandoc.exe")
 
     venv_dir = Path(sys.prefix)
+    for base in _frozen_search_dirs():
+        candidates.extend([base / "pandoc.exe", base / "pandoc"])
     candidates.extend([
         venv_dir / "Scripts" / "pandoc.exe",
         venv_dir / "bin" / "pandoc",

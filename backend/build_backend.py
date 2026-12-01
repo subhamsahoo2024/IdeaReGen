@@ -149,15 +149,18 @@ def build():
     for pkg in ["chromadb", "tiktoken_ext", "langchain_ollama"]:
         cmd_args.extend(collect_package_data(pkg))
 
-    # Add backend .env and template folders if present
-    env_file = backend_dir / ".env"
+    # Add template folders (do NOT bake .env secrets into the standalone binary;
+    # frozen builds read .env at runtime from the persistent OS user config directory)
     sep = ";" if os.name == "nt" else ":"
-    if env_file.exists():
-        cmd_args.extend(["--add-data", f"{env_file}{sep}."])
 
     templates_dir = backend_dir / "app" / "export" / "templates"
     if templates_dir.exists():
         cmd_args.extend(["--add-data", f"{templates_dir}{sep}app/export/templates"])
+
+    # Bundle tectonic CLI if present in the active Python environment for out-of-the-box PDF export
+    tectonic_bin = Path(sys.prefix) / ("Scripts" if os.name == "nt" else "bin") / f"tectonic{exe_suffix}"
+    if tectonic_bin.is_file():
+        cmd_args.extend(["--add-binary", f"{tectonic_bin}{sep}."])
 
     print("\nRunning PyInstaller with arguments:")
     print(" ".join(cmd_args[:10]) + " ...")

@@ -1,9 +1,58 @@
+use std::path::PathBuf;
 use std::process::{Child, Command};
 use std::sync::{Arc, Mutex};
 use tauri::Manager;
 
 pub struct BackendState {
     pub child: Arc<Mutex<Option<Child>>>,
+}
+
+fn sidecar_candidate_names() -> Vec<&'static str> {
+    if cfg!(target_os = "windows") {
+        vec![
+            "backend-sidecar.exe",
+            "backend-sidecar-x86_64-pc-windows-msvc.exe",
+            "backend-sidecar-aarch64-pc-windows-msvc.exe",
+        ]
+    } else if cfg!(target_os = "macos") {
+        vec![
+            "backend-sidecar",
+            "backend-sidecar-aarch64-apple-darwin",
+            "backend-sidecar-x86_64-apple-darwin",
+        ]
+    } else {
+        vec![
+            "backend-sidecar",
+            "backend-sidecar-x86_64-unknown-linux-gnu",
+            "backend-sidecar-aarch64-unknown-linux-gnu",
+        ]
+    }
+}
+
+fn find_sidecar_binary(app_handle: &tauri::AppHandle) -> Option<PathBuf> {
+    let mut search_dirs: Vec<PathBuf> = Vec::new();
+    if let Ok(exe_path) = std::env::current_exe() {
+        if let Some(exe_dir) = exe_path.parent() {
+            search_dirs.push(exe_dir.to_path_buf());
+        }
+    }
+    if let Ok(res_dir) = app_handle.path().resource_dir() {
+        search_dirs.push(res_dir.join("binaries"));
+        search_dirs.push(res_dir);
+    }
+
+    let names = sidecar_candidate_names();
+    for dir in &search_dirs {
+        for name in &names {
+            let candidate = dir.join(name);
+            if candidate.exists()
+                && candidate.metadata().map(|m| m.len() > 1024).unwrap_or(false)
+            {
+                return Some(candidate);
+            }
+        }
+    }
+    None
 }
 
 #[tauri::command]
@@ -28,22 +77,10 @@ pub fn run() {
             let proc_clone = Arc::clone(&backend_child);
 
             tauri::async_runtime::spawn(async move {
-                if let Ok(res_dir) = app_handle.path().resource_dir() {
-                    let sidecar_name = "backend-sidecar-x86_64-pc-windows-msvc.exe";
-                    let candidates = [
-                        res_dir.join("binaries").join(sidecar_name),
-                        res_dir.join(sidecar_name),
-                    ];
-                    for candidate in &candidates {
-                        if candidate.exists()
-                            && candidate.metadata().map(|m| m.len() > 1024).unwrap_or(false)
-                        {
-                            if let Ok(child) = Command::new(candidate).spawn() {
-                                if let Ok(mut lock) = proc_clone.lock() {
-                                    *lock = Some(child);
-                                }
-                                break;
-                            }
+                if let Some(candidate) = find_sidecar_binary(&app_handle) {
+                    if let Ok(child) = Command::new(candidate).spawn() {
+                        if let Ok(mut lock) = proc_clone.lock() {
+                            *lock = Some(child);
                         }
                     }
                 }

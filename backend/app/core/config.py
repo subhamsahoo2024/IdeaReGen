@@ -1,29 +1,62 @@
 from pathlib import Path
 import os
+import sys
 from typing import Union
 from dotenv import load_dotenv
 
-# Backend root: .../idearegen/backend
+# Backend root: .../idearegen/backend (or _MEIPASS when frozen via PyInstaller)
 BACKEND_DIR = Path(__file__).resolve().parent.parent.parent
 
-# Load local environment variables from backend/.env if present
-load_dotenv(BACKEND_DIR / ".env")
+
+def _resolve_persistent_root() -> Path:
+    """Returns the persistent OS user data directory for frozen standalone builds."""
+    override = os.getenv("IDEAREGEN_HOME", "").strip()
+    if override:
+        return Path(override).expanduser().resolve()
+    if sys.platform == "win32":
+        base = Path(os.environ.get("LOCALAPPDATA") or (Path.home() / "AppData" / "Local"))
+        return (base / "IdeaReGen").resolve()
+    if sys.platform == "darwin":
+        return (Path.home() / "Library" / "Application Support" / "IdeaReGen").resolve()
+    base = Path(os.environ.get("XDG_DATA_HOME") or (Path.home() / ".local" / "share"))
+    return (base / "idearegen").resolve()
+
+
+IS_FROZEN = getattr(sys, "frozen", False)
+_HAS_HOME_OVERRIDE = bool(os.getenv("IDEAREGEN_HOME", "").strip())
+
+if IS_FROZEN or _HAS_HOME_OVERRIDE:
+    APP_DATA_DIR = _resolve_persistent_root()
+    APP_DATA_DIR.mkdir(parents=True, exist_ok=True)
+    # Load user-configured .env from persistent OS directory first (never baked into binary)
+    for _env_candidate in (
+        APP_DATA_DIR / ".env",
+        Path(sys.executable).resolve().parent / ".env",
+        BACKEND_DIR / ".env",
+    ):
+        if _env_candidate.is_file():
+            load_dotenv(_env_candidate)
+            break
+    WORKSPACE_ROOT = (APP_DATA_DIR / "workspace").resolve()
+    DATA_DIR = (APP_DATA_DIR / "data").resolve()
+    CHROMA_DIR = (APP_DATA_DIR / "chroma_db").resolve()
+else:
+    APP_DATA_DIR = BACKEND_DIR
+    # Load local environment variables from backend/.env if present
+    load_dotenv(BACKEND_DIR / ".env")
+    WORKSPACE_ROOT = (BACKEND_DIR.parent / "workspace").resolve()
+    DATA_DIR = (BACKEND_DIR / "data").resolve()
+    CHROMA_DIR = (BACKEND_DIR / "chroma_db").resolve()
 
 # Apply system-wide warning filters, HuggingFace config, and async patches
 import app.core.warnings_filter  # noqa: F401
 
-# Workspace projects root: .../idearegen/workspace/projects
-# Ensures all file writes are strictly contained under this directory
-WORKSPACE_ROOT = (BACKEND_DIR.parent / "workspace").resolve()
+# Workspace projects root: ensures all file writes are strictly contained under this directory
 PROJECTS_DIR = (WORKSPACE_ROOT / "projects").resolve()
 
 # Database file location
-DATA_DIR = (BACKEND_DIR / "data").resolve()
 DB_PATH = (DATA_DIR / "workbench.db").resolve()
 DATABASE_URL = f"sqlite+aiosqlite:///{DB_PATH}"
-
-# ChromaDB vector store location
-CHROMA_DIR = (BACKEND_DIR / "chroma_db").resolve()
 
 # Vision & Multimodal Model Configurations
 LLM_BACKEND = os.getenv("LLM_BACKEND", "cloud").strip().lower()

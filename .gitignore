@@ -71,3 +71,5 @@ Thumbs.db
 *.sw?
 *.tmp
 *.bak
+
+.ua/

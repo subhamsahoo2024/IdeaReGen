@@ -118,10 +118,39 @@ Ensure you have the following installed on your machine:
 - **Python** (v3.10 or higher)
 - **Rust & Cargo** (required for Tauri desktop shell: [Install Rust](https://www.rust-lang.org/tools/install))
 - *(Optional for Local Offline LLM)* **[Ollama](https://ollama.com/)**
+- *(Optional for Word `.docx` Export)* **[Pandoc](https://pandoc.org/installing.html)**
 
 ---
 
-### Step 1: Clone the Repository
+### ⚡ One-Step Automated Installation (Recommended)
+
+IdeaReGen provides interactive installers that verify prerequisites, prompt securely for your `.env` API keys/models, compile the Python backend sidecar + Tauri v2 desktop bundle, install the native app, and register OS shortcuts:
+
+- **macOS & Linux (`install.sh`):**
+  ```bash
+  chmod +x install.sh
+  ./install.sh
+  ```
+  - **macOS:** Installs the native `IdeaReGen.app` bundle to `~/Applications/IdeaReGen.app`.
+  - **Linux:** Installs the `.deb` or `.AppImage` bundle and registers a `.desktop` launcher (`~/.local/share/applications/idearegen.desktop`).
+
+- **Windows (`install.ps1`):**
+  ```powershell
+  powershell -ExecutionPolicy Bypass -File .\install.ps1
+  ```
+  - Runs the native Windows installer and registers **Desktop** and **Start Menu** shortcuts (`IdeaReGen.lnk`).
+
+> **Where `.env` and persistent project data are stored:**
+> During installation, `.env` is written safely (restricted file permissions, never baked into the compiled binary) to both `backend/.env` and the standalone app's persistent user directory:
+> - **Windows:** `%LOCALAPPDATA%\IdeaReGen\.env`
+> - **macOS:** `~/Library/Application Support/IdeaReGen/.env`
+> - **Linux:** `~/.local/share/idearegen/.env` (or `$XDG_DATA_HOME/idearegen/.env`)
+
+---
+
+### Manual Setup (From Source)
+
+#### Step 1: Clone the Repository
 
 ```bash
 git clone https://github.com/your-username/idearegen.git

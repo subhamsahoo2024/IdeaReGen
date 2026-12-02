@@ -124,27 +124,28 @@ Ensure you have the following installed on your machine:
 
 ### ⚡ One-Step Automated Installation (Recommended)
 
-IdeaReGen provides interactive installers that verify prerequisites, prompt securely for your `.env` API keys/models, compile the Python backend sidecar + Tauri v2 desktop bundle, install the native app, and register OS shortcuts:
+IdeaReGen provides interactive installers that verify all system prerequisites, then clone the repository (if run standalone), prompt securely for your API keys/models, compile the Python backend sidecar + Tauri v2 desktop bundle, install the native app, and register OS shortcuts:
 
 - **macOS & Linux (`install.sh`):**
   ```bash
-  chmod +x install.sh
-  ./install.sh
+  # Direct one-liner (no manual git clone needed):
+  curl -fsSL https://raw.githubusercontent.com/subhamsahoo2024/IdeaReGen/main/install.sh | bash
+
+  # Or from an existing local clone:
+  chmod +x install.sh && ./install.sh
   ```
   - **macOS:** Installs the native `IdeaReGen.app` bundle to `~/Applications/IdeaReGen.app`.
-  - **Linux:** Installs the `.deb` or `.AppImage` bundle and registers a `.desktop` launcher (`~/.local/share/applications/idearegen.desktop`).
+  - **Linux:** Installs the `.deb`, `.rpm`, or rootless `.AppImage`/binary and registers a `.desktop` launcher (`~/.local/share/applications/idearegen.desktop`).
 
 - **Windows (`install.ps1`):**
   ```powershell
+  # Direct one-liner (no manual git clone needed):
+  iwr -useb https://raw.githubusercontent.com/subhamsahoo2024/IdeaReGen/main/install.ps1 | iex
+
+  # Or from an existing local clone:
   powershell -ExecutionPolicy Bypass -File .\install.ps1
   ```
   - Runs the native Windows installer and registers **Desktop** and **Start Menu** shortcuts (`IdeaReGen.lnk`).
-
-> **Where `.env` and persistent project data are stored:**
-> During installation, `.env` is written safely (restricted file permissions, never baked into the compiled binary) to both `backend/.env` and the standalone app's persistent user directory:
-> - **Windows:** `%LOCALAPPDATA%\IdeaReGen\.env`
-> - **macOS:** `~/Library/Application Support/IdeaReGen/.env`
-> - **Linux:** `~/.local/share/idearegen/.env` (or `$XDG_DATA_HOME/idearegen/.env`)
 
 ---
 
